@@ -88,7 +88,7 @@ name=adapter=cmd      (flag form)
 name,adapter,cmd      (spec form)
 
 adapter: cli          shell command; cmd = the command string
-         llm          LLM call; set model in spec
+         llm          LLM call; endpoint: {provider,base_url,model,api_key_env} (docs/llm-endpoints.md)
          eva          evaluation harness; cmd = dataset path
          <plugin>     binary on PATH named ben-adapter-<name>
 ```

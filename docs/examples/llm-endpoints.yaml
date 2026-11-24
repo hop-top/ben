@@ -1,0 +1,55 @@
+name: llm-endpoints
+description: Two local OpenAI-compatible servers vs one cloud Anthropic model
+version: 1
+
+task:
+  prompt: "Explain the difference between a mutex and a semaphore in three sentences."
+
+candidates:
+  - name: mlx-qwen3
+    adapter: llm
+    endpoint:
+      provider: openai
+      base_url: http://localhost:12000/v1   # mlx_lm.server; no key needed
+      model: mlx-community/Qwen3-8B-4bit
+    max_tokens: 2048
+    temperature: 0.2
+    timeout: 10m                            # local reasoning models are slow
+
+  - name: ollama-qwen3
+    adapter: llm
+    endpoint:
+      provider: openai
+      base_url: http://localhost:11435/v1   # Ollama OpenAI-compat
+      model: qwen3:8b
+    max_tokens: 2048
+    temperature: 0.2
+    timeout: 10m
+
+  - name: claude-sonnet
+    adapter: llm
+    endpoint:
+      provider: anthropic
+      base_url: https://api.anthropic.com   # -> /v1/messages
+      model: claude-sonnet-4-6
+      api_key_env: ANTHROPIC_API_KEY
+    max_tokens: 2048
+    temperature: 0.2
+
+metrics:
+  - ttft_ms
+  - ttfa_ms
+  - latency_ms
+  - completion_tokens
+  - tokens_per_s
+  - cost_usd
+
+scorer:
+  strategy: single:tokens_per_s
+
+repeat: 3
+warmup: 1
+aggregate: median
+
+registry:
+  push: false

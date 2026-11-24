@@ -1,14 +1,23 @@
-// Package adapter — LLM adapter: Anthropic + OpenAI via net/http (no SDK).
+// Package adapter — LLM adapter: provider-agnostic streaming chat endpoints.
+//
+// A candidate names its endpoint explicitly (provider, base_url, model,
+// api_key_env); the provider decides wire format. Providers implement
+// llmProvider, so adding one (gemini, bedrock, ...) is one new file plus an
+// entry in llmProviders. Without an endpoint the provider is guessed from the
+// model prefix (claude* / gpt*) and the public cloud URLs are used.
+//
+// No SDKs: the protocols are small, and the metrics need per-chunk timing
+// (ttft/ttfa) that SDK stream wrappers hide.
 package adapter
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,34 +27,144 @@ import (
 const (
 	anthropicURL = "https://api.anthropic.com/v1/messages"
 	openaiURL    = "https://api.openai.com/v1/chat/completions"
-	maxTokens    = 4096
+
+	defaultMaxTokens = 4096
+	defaultTimeout   = 120 * time.Second
 )
 
+// genParams are the generation parameters of one request. Nil = omit, so the
+// server default applies.
+type genParams struct {
+	MaxTokens   int
+	Temperature *float64
+	TopP        *float64
+}
+
+// llmProvider is one wire protocol.
+type llmProvider interface {
+	name() string
+	// defaultKeyEnv is the env var read when the candidate targets the public
+	// cloud URL and names no api_key_env.
+	defaultKeyEnv() string
+	// url maps a user base_url to the full request URL.
+	url(baseURL string) string
+	// request builds the streaming POST. key may be empty (no auth header).
+	request(ctx context.Context, url, key, model, prompt string, g genParams) (*http.Request, error)
+	// stream consumes an SSE body, feeding st.
+	stream(r io.Reader, st *streamState) error
+	// whole consumes a non-streamed JSON body (servers that ignore stream=true).
+	whole(raw []byte, st *streamState) error
+	// errMessage extracts a human message from an error body ("" = unknown).
+	errMessage(raw []byte) string
+}
+
+var llmProviders = map[string]llmProvider{
+	"openai":    openAIProvider{},
+	"anthropic": anthropicProvider{},
+}
+
+func providerNames() string {
+	names := make([]string, 0, len(llmProviders))
+	for n := range llmProviders {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
 // LLMAdapter implements Adapter for LLM candidates.
-// Provider is detected from Candidate.Model:
-//   - "claude-*" → Anthropic Messages API
-//   - "gpt-*"    → OpenAI Chat Completions API
 type LLMAdapter struct {
-	// AnthropicEndpoint and OpenAIEndpoint are overridable for tests.
+	// AnthropicEndpoint and OpenAIEndpoint are the full cloud request URLs,
+	// used when a candidate gives no base_url. Overridable for tests.
 	AnthropicEndpoint string
 	OpenAIEndpoint    string
 	httpClient        *http.Client
 }
 
-// NewLLM creates an LLMAdapter with production endpoints.
+// NewLLM creates an LLMAdapter with production endpoints. The HTTP client has
+// no overall timeout: the per-candidate timeout is a context deadline that
+// also covers reading the stream.
 func NewLLM() *LLMAdapter {
 	return &LLMAdapter{
 		AnthropicEndpoint: anthropicURL,
 		OpenAIEndpoint:    openaiURL,
-		httpClient:        &http.Client{Timeout: 120 * time.Second},
+		httpClient:        &http.Client{},
 	}
+}
+
+type llmTarget struct {
+	p       llmProvider
+	url     string
+	model   string
+	keyEnv  string // env var to read ("" = send no credentials)
+	require bool   // an empty value for keyEnv is an error
+}
+
+func (a *LLMAdapter) resolve(c spec.Candidate) (llmTarget, error) {
+	model := c.Model
+	if model == "" {
+		model = c.Name
+	}
+	ep := c.Endpoint
+	if ep == nil {
+		// Fallback: guess the provider from the model prefix.
+		switch {
+		case strings.HasPrefix(model, "claude"):
+			ep = &spec.Endpoint{Provider: "anthropic"}
+		case strings.HasPrefix(model, "gpt"):
+			ep = &spec.Endpoint{Provider: "openai"}
+		default:
+			return llmTarget{}, fmt.Errorf("llm: candidate %q: no endpoint and model %q has no claude*/gpt* prefix; set endpoint.provider and endpoint.base_url", c.Name, model)
+		}
+	}
+	p, ok := llmProviders[ep.Provider]
+	if !ok {
+		return llmTarget{}, fmt.Errorf("llm: candidate %q: unknown provider %q (supported: %s)", c.Name, ep.Provider, providerNames())
+	}
+	if ep.Model != "" {
+		model = ep.Model
+	}
+	t := llmTarget{p: p, model: model}
+	switch {
+	case ep.BaseURL != "":
+		t.url = p.url(ep.BaseURL)
+	case ep.Provider == "anthropic":
+		t.url = a.AnthropicEndpoint
+	default:
+		t.url = a.OpenAIEndpoint
+	}
+	switch {
+	case ep.APIKeyEnv != "":
+		t.keyEnv, t.require = ep.APIKeyEnv, true
+	case ep.BaseURL == "":
+		t.keyEnv, t.require = p.defaultKeyEnv(), true
+	}
+	return t, nil
 }
 
 // Run executes the LLM call for candidate c and returns a Result.
 func (a *LLMAdapter) Run(ctx context.Context, c spec.Candidate, input map[string]string) (*Result, error) {
-	model := c.Model
-	if model == "" {
-		model = c.Name // fallback: use candidate name as model
+	start := time.Now()
+	fail := func(err error, model string, st *streamState) (*Result, error) {
+		el := time.Since(start)
+		r := &Result{ExitCode: 1, Err: err, DurationMs: el.Milliseconds(), Duration: el,
+			Metadata: map[string]any{"model": model}}
+		if st != nil {
+			r.Output = st.answer.String()
+		}
+		return r, err
+	}
+
+	t, err := a.resolve(c)
+	if err != nil {
+		return fail(err, c.Model, nil)
+	}
+	var key string
+	if t.keyEnv != "" {
+		key = os.Getenv(t.keyEnv)
+		if key == "" && t.require {
+			return fail(fmt.Errorf("llm: %s not set", t.keyEnv), t.model, nil)
+		}
 	}
 
 	prompt := spec.Template(c.Cmd, input)
@@ -54,208 +173,81 @@ func (a *LLMAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 		prompt = input["prompt"]
 	}
 
-	start := time.Now()
-	var (
-		output      string
-		inputToks   int
-		outputToks  int
-		apiErr      error
-	)
+	timeout := defaultTimeout
+	if c.Timeout != "" {
+		if d, err := time.ParseDuration(c.Timeout); err == nil && d > 0 {
+			timeout = d
+		}
+	}
+	g := genParams{MaxTokens: defaultMaxTokens, Temperature: c.Temperature, TopP: c.TopP}
+	if c.MaxTokens != nil {
+		g.MaxTokens = *c.MaxTokens
+	}
 
-	switch {
-	case strings.HasPrefix(model, "claude"):
-		output, inputToks, outputToks, apiErr = a.callAnthropic(ctx, model, prompt)
-	case strings.HasPrefix(model, "gpt"):
-		output, inputToks, outputToks, apiErr = a.callOpenAI(ctx, model, prompt)
-	default:
-		return &Result{ExitCode: 1, Err: fmt.Errorf("llm: unknown model provider for %q", model)}, fmt.Errorf("llm: unknown model provider for %q", model)
+	rctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	st := &streamState{}
+	start = time.Now()
+	st.start = start
+	apiErr := a.call(rctx, t, key, prompt, g, st)
+	if apiErr != nil && ctx.Err() == nil && errors.Is(rctx.Err(), context.DeadlineExceeded) {
+		apiErr = fmt.Errorf("llm: %s: timeout after %s (raise the candidate timeout): %w", t.p.name(), timeout, apiErr)
+	}
+	if apiErr != nil {
+		return fail(apiErr, t.model, st)
 	}
 
 	elapsed := time.Since(start)
-	dur := elapsed.Milliseconds()
-
-	if apiErr != nil {
-		return &Result{
-			ExitCode:   1,
-			Err:        apiErr,
-			DurationMs: dur,
-			Duration:   elapsed,
-			Metadata:   map[string]any{"model": model},
-		}, apiErr
-	}
-
 	return &Result{
-		Output:     output,
+		Output:     st.answer.String(),
 		ExitCode:   0,
-		DurationMs: dur,
+		DurationMs: elapsed.Milliseconds(),
 		Duration:   elapsed,
-		Metadata: map[string]any{
-			"model":         model,
-			"input_tokens":  inputToks,
-			"output_tokens": outputToks,
-		},
+		Metadata:   st.metadata(t.model, elapsed),
 	}, nil
 }
 
-// ---- Anthropic ----
-
-type anthropicRequest struct {
-	Model     string             `json:"model"`
-	MaxTokens int                `json:"max_tokens"`
-	Messages  []anthropicMessage `json:"messages"`
-}
-
-type anthropicMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type anthropicResponse struct {
-	Content []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
-	Usage struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
-	} `json:"usage"`
-	Error *struct {
-		Type    string `json:"type"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func (a *LLMAdapter) callAnthropic(ctx context.Context, model, prompt string) (string, int, int, error) {
-	apiKey := os.Getenv("ANTHROPIC_API_KEY")
-	if apiKey == "" {
-		return "", 0, 0, fmt.Errorf("llm: ANTHROPIC_API_KEY not set")
-	}
-
-	body, _ := json.Marshal(anthropicRequest{
-		Model:     model,
-		MaxTokens: maxTokens,
-		Messages:  []anthropicMessage{{Role: "user", Content: prompt}},
-	})
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.AnthropicEndpoint, bytes.NewReader(body))
+func (a *LLMAdapter) call(ctx context.Context, t llmTarget, key, prompt string, g genParams, st *streamState) error {
+	name := t.p.name()
+	req, err := t.p.request(ctx, t.url, key, t.model, prompt, g)
 	if err != nil {
-		return "", 0, 0, fmt.Errorf("llm: build request: %w", err)
+		return fmt.Errorf("llm: build request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
-
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
-		return "", 0, 0, fmt.Errorf("llm: anthropic http: %w", err)
+		return fmt.Errorf("llm: %s http: %w", name, err)
 	}
 	defer resp.Body.Close()
 
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", 0, 0, fmt.Errorf("llm: read body: %w", err)
-	}
-
-	var ar anthropicResponse
-	if err := json.Unmarshal(raw, &ar); err != nil {
-		return "", 0, 0, fmt.Errorf("llm: decode anthropic response: %w", err)
-	}
-
 	if resp.StatusCode != http.StatusOK {
-		msg := fmt.Sprintf("status %d", resp.StatusCode)
-		if ar.Error != nil {
-			msg = ar.Error.Message
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		msg := t.p.errMessage(raw)
+		if msg == "" {
+			msg = strings.TrimSpace(string(raw))
+			if len(msg) > 200 {
+				msg = msg[:200]
+			}
 		}
-		return "", 0, 0, fmt.Errorf("llm: anthropic API error: %s", msg)
-	}
-
-	// Concatenate text blocks only: thinking-capable models lead with a
-	// thinking block whose text field is empty.
-	var sb strings.Builder
-	for _, b := range ar.Content {
-		if b.Type == "text" {
-			sb.WriteString(b.Text)
+		if msg == "" {
+			return fmt.Errorf("llm: %s API error: status %d", name, resp.StatusCode)
 		}
-	}
-	if sb.Len() == 0 {
-		return "", 0, 0, fmt.Errorf("llm: anthropic: empty content")
-	}
-	return sb.String(), ar.Usage.InputTokens, ar.Usage.OutputTokens, nil
-}
-
-// ---- OpenAI ----
-
-type openAIRequest struct {
-	Model     string          `json:"model"`
-	Messages  []openAIMessage `json:"messages"`
-	MaxTokens int             `json:"max_tokens"`
-}
-
-type openAIMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type openAIResponse struct {
-	Choices []struct {
-		Message struct {
-			Content string `json:"content"`
-		} `json:"message"`
-	} `json:"choices"`
-	Usage struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-	} `json:"usage"`
-	Error *struct {
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func (a *LLMAdapter) callOpenAI(ctx context.Context, model, prompt string) (string, int, int, error) {
-	apiKey := os.Getenv("OPENAI_API_KEY")
-	if apiKey == "" {
-		return "", 0, 0, fmt.Errorf("llm: OPENAI_API_KEY not set")
+		return fmt.Errorf("llm: %s API error: status %d: %s", name, resp.StatusCode, msg)
 	}
 
-	body, _ := json.Marshal(openAIRequest{
-		Model:     model,
-		Messages:  []openAIMessage{{Role: "user", Content: prompt}},
-		MaxTokens: maxTokens,
-	})
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.OpenAIEndpoint, bytes.NewReader(body))
-	if err != nil {
-		return "", 0, 0, fmt.Errorf("llm: build request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+apiKey)
-
-	resp, err := a.httpClient.Do(req)
-	if err != nil {
-		return "", 0, 0, fmt.Errorf("llm: openai http: %w", err)
-	}
-	defer resp.Body.Close()
-
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", 0, 0, fmt.Errorf("llm: read body: %w", err)
-	}
-
-	var or openAIResponse
-	if err := json.Unmarshal(raw, &or); err != nil {
-		return "", 0, 0, fmt.Errorf("llm: decode openai response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		msg := fmt.Sprintf("status %d", resp.StatusCode)
-		if or.Error != nil {
-			msg = or.Error.Message
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("llm: read body: %w", err)
 		}
-		return "", 0, 0, fmt.Errorf("llm: openai API error: %s", msg)
+		if err := t.p.whole(raw, st); err != nil {
+			return err
+		}
+	} else if err := t.p.stream(resp.Body, st); err != nil {
+		return err
 	}
-
-	if len(or.Choices) == 0 {
-		return "", 0, 0, fmt.Errorf("llm: openai: empty choices")
+	if !st.got {
+		return fmt.Errorf("llm: %s: empty response", name)
 	}
-	return or.Choices[0].Message.Content, or.Usage.PromptTokens, or.Usage.CompletionTokens, nil
+	return nil
 }

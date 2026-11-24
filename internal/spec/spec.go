@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 	"hop.top/ben/internal/clierr"
@@ -94,6 +95,37 @@ type Candidate struct {
 	SkillStates []string `yaml:"skill_states"`
 	SkillState  string   `yaml:"-"`
 	SkillPrefix string   `yaml:"-"`
+
+	// Endpoint (llm adapter) names the provider, URL and model explicitly.
+	// Absent: the provider is guessed from the model prefix (claude*, gpt*)
+	// and the public cloud URLs are used.
+	Endpoint *Endpoint `yaml:"endpoint"`
+	// Generation parameters (llm adapter). Nil = default (max_tokens 4096;
+	// temperature and top_p are left to the server).
+	MaxTokens   *int     `yaml:"max_tokens"`
+	Temperature *float64 `yaml:"temperature"`
+	TopP        *float64 `yaml:"top_p"`
+	// Timeout (llm adapter) bounds one request incl. the whole stream, as a
+	// Go duration ("90s", "10m"). Empty = 120s.
+	Timeout string `yaml:"timeout"`
+}
+
+// Endpoint locates an LLM API for the llm adapter.
+type Endpoint struct {
+	// Provider is the wire protocol: "openai" (chat completions) or
+	// "anthropic" (messages). Required.
+	Provider string `yaml:"provider"`
+	// BaseURL: openai => {base_url}/chat/completions; anthropic =>
+	// {base_url}/v1/messages, or {base_url}/messages when base_url already
+	// ends in /v1. Empty = the provider's public cloud URL.
+	BaseURL string `yaml:"base_url"`
+	// Model is the model id sent to the server. Empty = candidate model, then
+	// candidate name.
+	Model string `yaml:"model"`
+	// APIKeyEnv names the env var holding the key. Empty: cloud default URL
+	// uses the provider's usual var (ANTHROPIC_API_KEY / OPENAI_API_KEY);
+	// a custom base_url sends no credentials.
+	APIKeyEnv string `yaml:"api_key_env"`
 }
 
 // Scorer configures how candidates are ranked.
@@ -188,6 +220,31 @@ func validate(s *Spec) error {
 		if err := c.validateEnv(); err != nil {
 			return fmt.Errorf("candidate %q: %w", c.Name, err)
 		}
+		if err := validateLLM(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateLLM(c Candidate) error {
+	if c.Endpoint != nil && c.Endpoint.Provider == "" {
+		return fmt.Errorf("candidate %q: endpoint.provider is required", c.Name)
+	}
+	if c.Timeout != "" {
+		d, err := time.ParseDuration(c.Timeout)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("candidate %q: timeout must be a positive duration like 90s, got %q", c.Name, c.Timeout)
+		}
+	}
+	if c.MaxTokens != nil && *c.MaxTokens <= 0 {
+		return fmt.Errorf("candidate %q: max_tokens must be > 0, got %d", c.Name, *c.MaxTokens)
+	}
+	if c.TopP != nil && (*c.TopP < 0 || *c.TopP > 1) {
+		return fmt.Errorf("candidate %q: top_p must be in [0,1], got %g", c.Name, *c.TopP)
+	}
+	if c.Temperature != nil && *c.Temperature < 0 {
+		return fmt.Errorf("candidate %q: temperature must be >= 0, got %g", c.Name, *c.Temperature)
 	}
 	return nil
 }

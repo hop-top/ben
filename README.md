@@ -77,7 +77,7 @@ ben show 01HX...abc
 | Adapter    | How ben runs the candidate                                               |
 |------------|--------------------------------------------------------------------------|
 | `cli`      | Spawns a shell command (or a program directly via `args`); captures stdout/stderr, exit code, latency, CPU time, peak RSS |
-| `llm`      | Calls an LLM via API; captures tokens, cost, output                      |
+| `llm`      | Streams a chat completion from any OpenAI- or Anthropic-compatible endpoint (local or cloud); captures TTFT, tokens/s, tokens, cost, answer ([docs](docs/llm-endpoints.md)) |
 | `eva`      | Wraps `eva run` as a ben candidate for standard eval suites              |
 | `skill-prompt` | Holds the model constant, varies the prompt prefix (skill vs control); see [Skill evals](docs/skill-eval.md) |
 | binary     | Any `ben-adapter-*` binary on PATH; communicates via stdio JSON protocol |
@@ -134,6 +134,10 @@ Quickstart and reference: [docs/skill-eval.md](docs/skill-eval.md); example:
 | `max_rss_kb`     | built-in | Peak resident set size in KiB (cli adapter; unix only) |
 | `tokens`         | llm      | Total tokens consumed (prompt + completion)   |
 | `cost_usd`       | llm      | Estimated cost in USD                         |
+| `ttft_ms`        | llm      | Time to first token of any kind (reasoning or answer) |
+| `ttfa_ms`        | llm      | Time to first answer token                    |
+| `completion_tokens` | llm   | Completion tokens (server usage; else counted deltas) |
+| `tokens_per_s`   | llm      | `completion_tokens / (latency - ttft)`        |
 | `quality_score`  | plugin   | 0–1 relevance score; requires llm_judge plugin|
 | `accuracy`       | eva      | Passed cases / scored cases (0–1); a case passes when all its evaluators pass |
 | `accuracy.<category>` | eva | Pass fraction of one eva category (0–1); see below |
