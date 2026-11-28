@@ -35,8 +35,7 @@ func registryPushCmd(v *viper.Viper) *cobra.Command {
 		Short: "Push a local run to the remote registry",
 		Long: `Push a local run to the remote registry.
 
-Safe retry: this command is annotated kit/idempotent=conditional
-(§8.5). Pushes are idempotent on (run-id, registry-url): re-pushing
+Safe retry: pushes are idempotent on (run-id, registry-url): re-pushing
 the same run-id to the same registry resolves to the same remote-id
 without creating a duplicate, so retries are safe under fixed inputs.
 Pushing the same run-id to two different registries produces two
