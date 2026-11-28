@@ -82,7 +82,11 @@ func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 	// plugin adapters use).
 	if acc, ok := result.Metadata["accuracy"].(float64); ok {
 		result.Metadata["plugin_metric_accuracy"] = acc
-		result.Metadata["plugin_metrics"] = map[string]float64{"accuracy": acc}
+		pm := map[string]float64{"accuracy": acc}
+		for k, v := range parseCategoryAccuracy(stdout.Bytes()) {
+			pm[k] = v
+		}
+		result.Metadata["plugin_metrics"] = pm
 	}
 
 	if runErr != nil {
@@ -99,6 +103,65 @@ func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 
 	result.ExitCode = 0
 	return result, nil
+}
+
+// parseCategoryAccuracy reads eva's optional per-category pass counts,
+// a top-level JSON object
+//
+//	"categories": {"<category>": {"passed": <int>, "total": <int>}}
+//
+// and returns one "accuracy.<category>" metric (passed/total, 0..1) per
+// category. Category names are normalised by categoryToken. This is the
+// only place that knows the shape; adjust here if eva's output changes.
+// An absent, empty or malformed field yields nil (never an error); an
+// entry with non-numeric, negative, passed>total or zero-total counts is
+// skipped.
+func parseCategoryAccuracy(data []byte) map[string]float64 {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	for dec.More() {
+		var top struct {
+			Categories map[string]struct {
+				Passed *int `json:"passed"`
+				Total  *int `json:"total"`
+			} `json:"categories"`
+		}
+		if err := dec.Decode(&top); err != nil {
+			// Malformed field or non-JSON stream: ignore it.
+			return nil
+		}
+		if len(top.Categories) == 0 {
+			continue
+		}
+		out := map[string]float64{}
+		for name, c := range top.Categories {
+			tok := categoryToken(name)
+			if tok == "" || c.Passed == nil || c.Total == nil ||
+				*c.Total <= 0 || *c.Passed < 0 || *c.Passed > *c.Total {
+				continue
+			}
+			out["accuracy."+tok] = float64(*c.Passed) / float64(*c.Total)
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return nil
+}
+
+// categoryToken lowercases a category name and maps every character
+// outside [a-z0-9_-] to "_", so the metric name stays free of the
+// separators ben itself uses ("." namespacing, ":" in single:<metric>:dir).
+func categoryToken(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
 }
 
 // looksLikeUsageRejection reports whether a failed eva invocation reads
