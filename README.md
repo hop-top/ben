@@ -97,6 +97,20 @@ ben show 01HX...abc
 | `tokens`         | llm      | Total tokens consumed (prompt + completion)   |
 | `cost_usd`       | llm      | Estimated cost in USD                         |
 | `quality_score`  | plugin   | 0–1 relevance score; requires llm_judge plugin|
+| `accuracy`       | eva      | Fraction of dataset cases passed (0–1)        |
+| `accuracy.<category>` | eva | Pass fraction of one eva category (0–1); see below |
+
+### Per-category accuracy (eva)
+
+When `eva run --format json` reports a top-level
+`"categories": {"<category>": {"passed": N, "total": M}}`, the `eva` adapter
+adds one `accuracy.<category>` metric per category (`passed/total`) next to
+`accuracy`. List it in a suite's `metrics:`, rank by it with
+`scorer: {strategy: single:accuracy.coding}`, or read it from
+`ben show --format json` and `ben compare`. Category names are lowercased and
+every character outside `[a-z0-9_-]` becomes `_` (`Long Context` ->
+`accuracy.long_context`). A missing, empty or malformed `categories` field is
+ignored; a category with `total` 0 yields no metric.
 
 ### Resource usage (CPU, memory)
 

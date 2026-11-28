@@ -143,6 +143,7 @@ metrics:
   - cpu_ms                            # user + sys
   - max_rss_kb                        # peak RSS, KiB (unix)
   - accuracy                          # eva adapter only
+  - accuracy.<category>               # eva per-category pass fraction
   - cost_usd                          # eva adapter only
   - <plugin-metric>                   # llm_judge or binary plugin
 
@@ -181,6 +182,7 @@ Suite scan dirs (in order):
 | `output_size`  | byte length of combined output         |
 | `output_lines` | line count of output                   |
 | `accuracy`     | fraction correct (eva adapter)         |
+| `accuracy.<category>` | per-category fraction (eva `categories`; name lowercased, non `[a-z0-9_-]` -> `_`) |
 | `cost_usd`     | LLM token cost in USD (eva/llm)        |
 | `cpu_user_ms`  | child user CPU ms (cli; omitted if unmeasured) |
 | `cpu_sys_ms`   | child kernel CPU ms (cli)              |
