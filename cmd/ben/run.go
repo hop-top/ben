@@ -44,7 +44,7 @@ func runCmd(v *viper.Viper) *cobra.Command {
 		Short: "Run a benchmark suite or inline task",
 		Long: `Run a benchmark suite or inline task and persist the result.
 
-Safe retry: this command is annotated kit/idempotent=no (§8.5). Each
+Safe retry: this command is not idempotent. Each
 invocation produces a new run with a fresh run-id; runs are not
 deduplicated locally. Callers that need at-most-once semantics across
 restarts should persist run-ids client-side or use suite-level metadata
