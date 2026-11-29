@@ -62,3 +62,12 @@ func TestDecodeResultOptionalMetricsPassThrough(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1.0, res.Metrics["map_family_reused"])
 }
+
+func TestDirectionsMarksCostMetricsLower(t *testing.T) {
+	d := Directions()
+	for _, k := range []string{"latency_ms", "token_input", "token_output", "token_total"} {
+		assert.Equal(t, "lower", d[k], k)
+	}
+	_, declared := d["schema_match_rate"]
+	assert.False(t, declared)
+}

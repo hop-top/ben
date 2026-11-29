@@ -65,3 +65,14 @@ func DecodeResult(raw []byte) (*Result, error) {
 	}
 	return &res, nil
 }
+
+// Directions declares lower-is-better metrics for the plugin protocol;
+// undeclared metrics default to higher-is-better.
+func Directions() map[string]string {
+	return map[string]string{
+		"latency_ms":   "lower",
+		"token_input":  "lower",
+		"token_output": "lower",
+		"token_total":  "lower",
+	}
+}

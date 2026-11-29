@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"hop.top/ben/internal/ghbench"
+	"hop.top/ben/internal/spec"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -150,4 +153,22 @@ func TestRunBenchmarkSurfacesHarnessFailure(t *testing.T) {
 		filepath.Join(t.TempDir(), "b"), node, fake)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ibr exited")
+}
+
+func TestShippedSuiteParsesAndCandidatesAreValid(t *testing.T) {
+	s, err := spec.Load(filepath.Join("..", "..", "examples", "ibr", "github_issues_multi_pages", "suite.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, "raw", s.Scorer.Strategy)
+	assert.Equal(t, ghbench.RequiredMetrics, s.Metrics)
+
+	seen := map[string]bool{}
+	for _, c := range s.Candidates {
+		if c.Adapter != "ibr" {
+			continue
+		}
+		opts, err := requestOptions(&adapterRequest{Candidate: candidate{Cmd: c.Cmd}})
+		require.NoError(t, err, c.Name)
+		seen[opts.RunClass] = true
+	}
+	assert.Equal(t, map[string]bool{"cold": true, "warm": true, "repeat-n": true}, seen)
 }
