@@ -148,6 +148,12 @@ exactly as for `latency_ms`). A value that cannot be measured is omitted (never 
 In `single:` ranking, a candidate missing the metric ranks last. Linux
 reports `ru_maxrss` in KiB, macOS in bytes; ben normalises to KiB.
 
+| GOOS                                                                  | `ru_maxrss` unit | Conversion |
+|-----------------------------------------------------------------------|------------------|------------|
+| darwin, ios                                                           | bytes            | `/ 1024`   |
+| linux, android, freebsd, openbsd, netbsd, dragonfly, solaris, illumos, aix | KiB         | as is      |
+| anything else (incl. windows)                                         | unknown          | omitted    |
+
 What is counted:
 
 - Shell mode (`cmd:` alone, run via `sh -c`): the shell plus any descendants

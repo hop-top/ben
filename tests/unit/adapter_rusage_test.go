@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,21 +20,36 @@ import (
 )
 
 func TestMaxRSSToKiB(t *testing.T) {
+	const raw = int64(20 << 20) // 20 MiB when bytes, 20 GiB when KiB
 	tests := []struct {
 		goos string
 		raw  int64
 		want int64
 	}{
+		// bytes
+		{"darwin", raw, 20480},
+		{"ios", raw, 20480},
+		// KiB (man pages: getrusage(2) on each system)
 		{"linux", 20480, 20480},
-		{"darwin", 20 << 20, 20480},
-		{"ios", 20 << 20, 20480},
+		{"android", 20480, 20480},
 		{"freebsd", 20480, 20480},
 		{"openbsd", 20480, 20480},
+		{"netbsd", 20480, 20480},
+		{"dragonfly", 20480, 20480},
+		{"solaris", 20480, 20480},
+		{"illumos", 20480, 20480},
+		{"aix", 20480, 20480},
+		// unknown units: unavailable rather than guessed
+		{"plan9", 20480, 0},
+		{"windows", 20480, 0},
+		{"", 20480, 0},
+		// non-positive: unavailable
 		{"linux", 0, 0},
 		{"darwin", -5, 0},
+		{"freebsd", -1, 0},
 	}
 	for _, tc := range tests {
-		t.Run(tc.goos, func(t *testing.T) {
+		t.Run(tc.goos+"/"+strconv.FormatInt(tc.raw, 10), func(t *testing.T) {
 			assert.Equal(t, tc.want, adapter.MaxRSSToKiB(tc.goos, tc.raw))
 		})
 	}
