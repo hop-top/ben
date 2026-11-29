@@ -50,6 +50,8 @@ type benchmarkOptions struct {
 	Kind     string
 	Pages    int
 	Repeat   int
+	// ValueAttrs passes ibr --value-attrs (opt-in; datetime/value/data-* kept in the DOM view).
+	ValueAttrs bool
 }
 
 func main() {
@@ -81,7 +83,7 @@ func main() {
 	}
 	defer cleanup()
 
-	if err := runBenchmark(exampleDir, opts, outputBase, os.Getenv("BEN_IBR_NODE_BIN"), os.Getenv("BEN_IBR_BIN")); err != nil {
+	if err := runBenchmark(exampleDir, opts, outputBase, os.Getenv("BEN_IBR_NODE_BIN"), os.Getenv("BEN_IBR_BIN"), os.Getenv("BEN_IBR_COMMIT")); err != nil {
 		failf("%v", err)
 	}
 
@@ -160,6 +162,13 @@ func applyInputMap(opts *benchmarkOptions, input map[string]any) {
 			if v, ok := intValue(raw); ok {
 				opts.Repeat = v
 			}
+		case "value_attrs":
+			switch v := raw.(type) {
+			case bool:
+				opts.ValueAttrs = v
+			case string:
+				opts.ValueAttrs = v == "true" || v == "1"
+			}
 		}
 	}
 }
@@ -170,6 +179,10 @@ func applyCandidateFlags(opts *benchmarkOptions, cmd string) error {
 		token := tokens[i]
 		if !strings.HasPrefix(token, "--") {
 			return fmt.Errorf("candidate cmd must contain only --flag args, got %q", token)
+		}
+		if token == "--value-attrs" {
+			opts.ValueAttrs = true
+			continue
 		}
 		key, value, inline := strings.Cut(token, "=")
 		if !inline {
@@ -276,7 +289,7 @@ func newOutputBase() (string, func(), error) {
 	return filepath.Join(tempDir, "benchmark-output"), cleanup, nil
 }
 
-func harnessArgs(opts benchmarkOptions, outputBase, ibrBin string) []string {
+func harnessArgs(opts benchmarkOptions, outputBase, ibrBin, ibrCommit string) []string {
 	args := []string{
 		"--experimental-strip-types",
 		"src/ibr-benchmark.ts",
@@ -291,15 +304,21 @@ func harnessArgs(opts benchmarkOptions, outputBase, ibrBin string) []string {
 	if ibrBin != "" {
 		args = append(args, "--ibr-bin", ibrBin)
 	}
+	if opts.ValueAttrs {
+		args = append(args, "--value-attrs")
+	}
+	if ibrCommit != "" {
+		args = append(args, "--ibr-commit", ibrCommit)
+	}
 	return args
 }
 
-func runBenchmark(exampleDir string, opts benchmarkOptions, outputBase, nodeBinOverride, ibrBin string) error {
+func runBenchmark(exampleDir string, opts benchmarkOptions, outputBase, nodeBinOverride, ibrBin, ibrCommit string) error {
 	nodeBin := nodeBinOverride
 	if nodeBin == "" {
 		nodeBin = "node"
 	}
-	cmd := exec.Command(nodeBin, harnessArgs(opts, outputBase, ibrBin)...)
+	cmd := exec.Command(nodeBin, harnessArgs(opts, outputBase, ibrBin, ibrCommit)...)
 	cmd.Dir = exampleDir
 	output, err := cmd.CombinedOutput()
 	if err != nil {

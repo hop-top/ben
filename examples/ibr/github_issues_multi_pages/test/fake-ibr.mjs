@@ -13,6 +13,7 @@ const flag = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
+if (process.env.FAKE_IBR_ARGS_LOG) fs.appendFileSync(process.env.FAKE_IBR_ARGS_LOG, JSON.stringify({ argv: argv.slice(0, -1), cwd: process.cwd() }) + "\n");
 const statsPath = flag("--stats-json");
 const outPath = flag("-o") ?? flag("--output");
 const prompt = argv[argv.length - 1];

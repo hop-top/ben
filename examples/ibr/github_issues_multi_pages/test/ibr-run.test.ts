@@ -154,3 +154,32 @@ test("rejects repeat < 1 and pages beyond fixtures", async () => {
   await assert.rejects(runBenchmark({ ...base, repeat: 0 }), /repeat/);
   await assert.rejects(runBenchmark({ ...base, repeat: 1, pages: 9 }), /fixture/);
 });
+
+test("valueAttrs passes --value-attrs to ibr and is recorded in config", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const log = path.join(work, "args.log");
+  const base = {
+    runClass: "cold" as const, repeat: 1, pages: 1, repo: "r", kind: "issues" as const,
+    ibrBin: fakeIbr, fixturesDir, ibrCommit: "93cadd2",
+    env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json"), FAKE_IBR_ARGS_LOG: log, AI_PROVIDER: "anthropic", AI_MODEL: "m1" },
+  };
+  const on = await runBenchmark({ ...base, workDir: path.join(work, "on"), valueAttrs: true });
+  assert.deepEqual(on.config, { ibr_commit: "93cadd2", provider: "anthropic", model: "m1", value_attrs: true, dom_mode: "dom" });
+  const off = await runBenchmark({ ...base, workDir: path.join(work, "off") });
+  assert.equal(off.config.value_attrs, false);
+  const lines = (await fs.readFile(log, "utf8")).trim().split("\n").map((l) => JSON.parse(l));
+  assert.ok(lines[0].argv.includes("--value-attrs"));
+  assert.ok(!lines[1].argv.includes("--value-attrs"));
+});
+
+test("ibr runs with workDir as cwd so it never writes into the repo", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const log = path.join(work, "args.log");
+  await runBenchmark({
+    runClass: "cold", repeat: 1, pages: 1, repo: "r", kind: "issues",
+    ibrBin: fakeIbr, fixturesDir, workDir: path.join(work, "w"),
+    env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json"), FAKE_IBR_ARGS_LOG: log },
+  });
+  const rec = JSON.parse((await fs.readFile(log, "utf8")).trim().split("\n")[0]);
+  assert.equal(await fs.realpath(rec.cwd), await fs.realpath(path.join(work, "w")));
+});
