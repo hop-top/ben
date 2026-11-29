@@ -75,3 +75,13 @@ func TestResolveExampleDirUsesEnvOverride(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, exampleDir, resolved)
 }
+
+func TestReadBenchmarkResultRequiresSharedMetrics(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "out")
+	require.NoError(t, os.WriteFile(base+".json",
+		[]byte(`{"mode":"fixtures","pages_scraped":1,"items":[],"metrics":{"items_count":1}}`), 0o644))
+
+	_, _, err := readBenchmarkResult(base)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing required metric")
+}
