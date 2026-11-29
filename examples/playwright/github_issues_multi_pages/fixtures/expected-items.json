@@ -1,0 +1,83 @@
+[
+  {
+    "source_id": "101",
+    "title": "Reduce queue jitter on retries",
+    "url": "https://github.com/octo-org/platform/issues/101",
+    "author": "alice",
+    "state": "Open",
+    "timestamp": "2026-03-25T14:12:00Z",
+    "labels": ["benchmark", "queue"]
+  },
+  {
+    "source_id": "102",
+    "title": "Add per-tenant scrape isolation",
+    "url": "https://github.com/octo-org/platform/issues/102",
+    "author": "bruno",
+    "state": "Open",
+    "timestamp": "2026-03-24T09:05:00Z",
+    "labels": ["multi-tenant", "security"]
+  },
+  {
+    "source_id": "103",
+    "title": "Persist benchmark warm-cache markers",
+    "url": "https://github.com/octo-org/platform/issues/103",
+    "author": "chloe",
+    "state": "Closed",
+    "timestamp": "2026-03-23T18:44:00Z",
+    "labels": ["cache", "instrumentation"]
+  },
+  {
+    "source_id": "104",
+    "title": "Capture fixture diffs when selectors drift",
+    "url": "https://github.com/octo-org/platform/issues/104",
+    "author": "dina",
+    "state": "Open",
+    "timestamp": "2026-03-22T07:31:00Z",
+    "labels": ["fixtures", "tooling"]
+  },
+  {
+    "source_id": "105",
+    "title": "Normalize issue labels for benchmark parity",
+    "url": "https://github.com/octo-org/platform/issues/105",
+    "author": "emil",
+    "state": "Open",
+    "timestamp": "2026-03-21T16:20:00Z",
+    "labels": ["benchmark", "schema"]
+  },
+  {
+    "source_id": "106",
+    "title": "Document raw scorer guidance for evidence-heavy runs",
+    "url": "https://github.com/octo-org/platform/issues/106",
+    "author": "faye",
+    "state": "Closed",
+    "timestamp": "2026-03-20T11:08:00Z",
+    "labels": ["docs", "benchmark"]
+  },
+  {
+    "source_id": "107",
+    "title": "Export warm-run item counts in machine-readable form",
+    "url": "https://github.com/octo-org/platform/issues/107",
+    "author": "gio",
+    "state": "Open",
+    "timestamp": "2026-03-19T08:17:00Z",
+    "labels": ["metrics", "cli"]
+  },
+  {
+    "source_id": "108",
+    "title": "Add HTML summary artifact for fixture showcase",
+    "url": "https://github.com/octo-org/platform/issues/108",
+    "author": "hana",
+    "state": "Open",
+    "timestamp": "2026-03-18T13:52:00Z",
+    "labels": ["reporting", "html"]
+  },
+  {
+    "source_id": "109",
+    "title": "Track fixture refresh procedure in example docs",
+    "url": "https://github.com/octo-org/platform/issues/109",
+    "author": "ivan",
+    "state": "Closed",
+    "timestamp": "2026-03-17T10:40:00Z",
+    "labels": ["docs", "fixtures"]
+  }
+]

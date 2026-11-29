@@ -1,0 +1,21 @@
+{
+  "name": "github-issues-multi-pages-benchmark",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "postinstall": "playwright install chromium",
+    "auth:brave": "node --experimental-strip-types src/import-brave-auth.ts",
+    "bench:fixtures": "node --experimental-strip-types src/benchmark.ts --mode fixtures --repo octo-org/platform --kind issues --pages 3 --output results/fixture-baseline",
+    "bench:live": "node --experimental-strip-types src/benchmark.ts --mode live",
+    "capture:fixtures": "node --experimental-strip-types src/capture-fixtures.ts",
+    "render:baseline": "node --experimental-strip-types src/render-summary.ts --input results/fixture-baseline.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "playwright": "^1.57.0",
+    "typescript": "^5.9.3"
+  }
+}

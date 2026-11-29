@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub issues benchmark</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --ink: #132238;
+        --muted: #5d6d82;
+        --line: #d6e0ea;
+        --accent: #0f62fe;
+      }
+      body {
+        margin: 0;
+        padding: 32px;
+        background: radial-gradient(circle at top left, #ffffff, var(--bg));
+        color: var(--ink);
+        font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+      }
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+        display: grid;
+        gap: 24px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: 0 12px 36px rgba(19, 34, 56, 0.08);
+      }
+      h1, h2 {
+        margin: 0 0 12px;
+      }
+      p, li {
+        color: var(--muted);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th, td {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        color: var(--ink);
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+      .pill {
+        background: #ebf2ff;
+        border: 1px solid #c4d7ff;
+        border-radius: 999px;
+        display: inline-block;
+        padding: 6px 10px;
+        color: #103b8c;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section class="card">
+        <h1>GitHub issues benchmark</h1>
+        <div class="meta">
+          <div><span class="pill">repo: octo-org/platform</span></div>
+          <div><span class="pill">mode: fixtures</span></div>
+          <div><span class="pill">pages: 3</span></div>
+          <div><span class="pill">generated_at: 2026-03-31T00:00:00Z</span></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Metrics</h2>
+        <table>
+          <tbody><tr><th>items_count</th><td>9</td></tr><tr><th>latency_ms</th><td>0</td></tr><tr><th>schema_match_rate</th><td>1</td></tr><tr><th>token_input</th><td>0</td></tr><tr><th>token_output</th><td>0</td></tr><tr><th>token_total</th><td>0</td></tr><tr><th>map_created</th><td>0</td></tr><tr><th>map_reused</th><td>0</td></tr><tr><th>cache_hit_rate</th><td>0</td></tr></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>Extracted items</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Title</th>
+              <th>Author</th>
+              <th>State</th>
+              <th>Timestamp</th>
+              <th>Labels</th>
+            </tr>
+          </thead>
+          <tbody><tr>
+  <td>101</td>
+  <td><a href="https://github.com/octo-org/platform/issues/101">Reduce queue jitter on retries</a></td>
+  <td>alice</td>
+  <td>Open</td>
+  <td>2026-03-25T14:12:00Z</td>
+  <td>benchmark, queue</td>
+</tr><tr>
+  <td>102</td>
+  <td><a href="https://github.com/octo-org/platform/issues/102">Add per-tenant scrape isolation</a></td>
+  <td>bruno</td>
+  <td>Open</td>
+  <td>2026-03-24T09:05:00Z</td>
+  <td>multi-tenant, security</td>
+</tr><tr>
+  <td>103</td>
+  <td><a href="https://github.com/octo-org/platform/issues/103">Persist benchmark warm-cache markers</a></td>
+  <td>chloe</td>
+  <td>Closed</td>
+  <td>2026-03-23T18:44:00Z</td>
+  <td>cache, instrumentation</td>
+</tr><tr>
+  <td>104</td>
+  <td><a href="https://github.com/octo-org/platform/issues/104">Capture fixture diffs when selectors drift</a></td>
+  <td>dina</td>
+  <td>Open</td>
+  <td>2026-03-22T07:31:00Z</td>
+  <td>fixtures, tooling</td>
+</tr><tr>
+  <td>105</td>
+  <td><a href="https://github.com/octo-org/platform/issues/105">Normalize issue labels for benchmark parity</a></td>
+  <td>emil</td>
+  <td>Open</td>
+  <td>2026-03-21T16:20:00Z</td>
+  <td>benchmark, schema</td>
+</tr><tr>
+  <td>106</td>
+  <td><a href="https://github.com/octo-org/platform/issues/106">Document raw scorer guidance for evidence-heavy runs</a></td>
+  <td>faye</td>
+  <td>Closed</td>
+  <td>2026-03-20T11:08:00Z</td>
+  <td>docs, benchmark</td>
+</tr><tr>
+  <td>107</td>
+  <td><a href="https://github.com/octo-org/platform/issues/107">Export warm-run item counts in machine-readable form</a></td>
+  <td>gio</td>
+  <td>Open</td>
+  <td>2026-03-19T08:17:00Z</td>
+  <td>metrics, cli</td>
+</tr><tr>
+  <td>108</td>
+  <td><a href="https://github.com/octo-org/platform/issues/108">Add HTML summary artifact for fixture showcase</a></td>
+  <td>hana</td>
+  <td>Open</td>
+  <td>2026-03-18T13:52:00Z</td>
+  <td>reporting, html</td>
+</tr><tr>
+  <td>109</td>
+  <td><a href="https://github.com/octo-org/platform/issues/109">Track fixture refresh procedure in example docs</a></td>
+  <td>ivan</td>
+  <td>Closed</td>
+  <td>2026-03-17T10:40:00Z</td>
+  <td>docs, fixtures</td>
+</tr></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>Source URLs</h2>
+        <ul><li><a href="fixture://page-1.html">fixture://page-1.html</a></li><li><a href="fixture://page-2.html">fixture://page-2.html</a></li><li><a href="fixture://page-3.html">fixture://page-3.html</a></li></ul>
+      </section>
+    </main>
+  </body>
+</html>
