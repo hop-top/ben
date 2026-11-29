@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -49,38 +50,32 @@ func (a *CLI) Run(ctx context.Context, c spec.Candidate, input map[string]string
 	}
 
 	var stdout, stderr bytes.Buffer
-	var cmd *exec.Cmd
+	prog, argv := "sh", []string{"-c", expanded}
 	if c.Args != nil {
-		args := make([]string, len(c.Args))
+		prog, argv = expanded, make([]string, len(c.Args))
 		for i, a := range c.Args {
-			args[i] = spec.Template(a, input)
+			argv[i] = spec.Template(a, input)
 		}
-		cmd = exec.CommandContext(ctx, expanded, args...)
-	} else {
-		cmd = exec.CommandContext(ctx, "sh", "-c", expanded)
 	}
+	var stdin io.Reader
 	if c.InputFile != "" {
 		f, err := os.Open(spec.Template(c.InputFile, input))
 		if err != nil {
 			return &Result{}, fmt.Errorf("input_file for %q: %w", c.Name, err)
 		}
 		defer func() { _ = f.Close() }()
-		cmd.Stdin = f
+		stdin = f
 	}
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
 
 	start := time.Now()
-	runErr := cmd.Run()
+	run, runErr := execChild(ctx, prog, argv, stdin, &stdout, &stderr)
 	elapsed := time.Since(start)
 
-	durationMs := elapsed.Milliseconds()
-
 	result := &Result{
-		DurationMs: durationMs,
+		DurationMs: elapsed.Milliseconds(),
 		Duration:   elapsed,
 	}
-	applyUsage(result, cmd.ProcessState)
+	applyUsage(result, run.Usage)
 
 	// Combine stdout + stderr as output, stdout first.
 	var out strings.Builder
@@ -94,18 +89,10 @@ func (a *CLI) Run(ctx context.Context, c spec.Candidate, input map[string]string
 	result.Output = out.String()
 
 	if runErr != nil {
-		if ctx.Err() != nil {
-			// Context cancellation/deadline is an infrastructure error.
-			return result, ctx.Err()
-		}
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			result.ExitCode = exitErr.ExitCode()
-			return result, nil
-		}
-		// Command not found or other exec error.
+		// Context cancellation/deadline is an infrastructure error, as are
+		// command-not-found and other start failures.
 		return result, runErr
 	}
-
-	result.ExitCode = 0
+	result.ExitCode = run.ExitCode
 	return result, nil
 }
