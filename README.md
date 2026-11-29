@@ -164,7 +164,11 @@ Per-OS behaviour of the measurement itself:
   cancellation behave as for a direct spawn. The shim's own startup memory is
   the floor: about 8 MiB, so tools below that are not distinguishable from
   it. The shim trims its own footprint before spawning; if `/proc` is
-  restricted the floor is higher (up to ~12 MiB), never wrong.
+  restricted the floor is higher (up to ~12 MiB), never wrong. The figure is
+  for normal release builds (measured on linux/arm64, 6 to 8 MiB). A ben
+  built with the race detector (`-race`) adds about 20 MiB of shadow memory
+  to the floor (about 25 MiB on linux/amd64 CI); coverage instrumentation
+  adds nothing measurable.
 - macOS: the parent's peak is not inherited, so the command is spawned
   directly; a tiny child reports about 1 MiB.
 - FreeBSD, OpenBSD, NetBSD, Solaris and the rest: spawned directly; whether
