@@ -1,0 +1,14 @@
+{
+  "name": "github-issues-multi-pages-ibr-benchmark",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "bench:cold": "node --experimental-strip-types src/ibr-benchmark.ts --run-class cold",
+    "bench:warm": "node --experimental-strip-types src/ibr-benchmark.ts --run-class warm",
+    "bench:repeat": "node --experimental-strip-types src/ibr-benchmark.ts --run-class repeat-n --repeat 5"
+  }
+}

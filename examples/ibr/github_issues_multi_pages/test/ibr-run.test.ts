@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  buildPrompt,
+  normalizeItems,
+  parseStats,
+  runBenchmark,
+  type RunStats,
+} from "../src/ibr-run.ts";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const fakeIbr = path.join(here, "fake-ibr.mjs");
+const fixturesDir = path.resolve(here, "..", "..", "..", "playwright", "github_issues_multi_pages", "fixtures");
+
+const stats = (over: Partial<RunStats> = {}): RunStats => ({
+  tokenUsage: { prompt: 10, completion: 5, total: 15 },
+  cache: { hits: 0, misses: 1, created: 1 },
+  map_created: 1,
+  map_reused: 0,
+  ...over,
+});
+
+test("parseStats maps real fields only", () => {
+  const parsed = parseStats(JSON.stringify({ schemaVersion: 1, ...stats() }));
+  assert.equal(parsed.tokenUsage.total, 15);
+  assert.equal(parsed.map_created, 1);
+});
+
+test("parseStats rejects unknown schemaVersion", () => {
+  assert.throws(() => parseStats(JSON.stringify({ schemaVersion: 2, ...stats() })), /schemaVersion/);
+});
+
+test("parseStats rejects missing tokenUsage", () => {
+  assert.throws(() => parseStats(JSON.stringify({ schemaVersion: 1, map_created: 0, map_reused: 0 })), /tokenUsage/);
+});
+
+test("parseStats rejects missing map counters", () => {
+  assert.throws(
+    () => parseStats(JSON.stringify({ schemaVersion: 1, tokenUsage: { prompt: 1, completion: 1, total: 2 }, cache: { hits: 0, misses: 0, created: 0 } })),
+    /map_created/,
+  );
+});
+
+test("buildPrompt is stable and names every schema field", () => {
+  const a = buildPrompt("file:///x/page-1.html");
+  assert.equal(a, buildPrompt("file:///x/page-1.html"));
+  assert.match(a, /^url: file:\/\/\/x\/page-1\.html\ninstructions:\n/);
+  for (const f of ["source_id", "title", "url", "author", "state", "timestamp", "labels"]) {
+    assert.ok(a.includes(f), f);
+  }
+});
+
+test("normalizeItems flattens nesting, coerces ids, splits string labels, dedupes", () => {
+  const items = normalizeItems([
+    [
+      { source_id: 101, title: " A ", url: "u", author: "a", state: "Open", timestamp: "t", labels: "x, y" },
+      { source_id: "101", title: "dup", url: "u", author: "a", state: "Open", timestamp: "t", labels: [] },
+    ],
+    [{ source_id: "102", title: "B", url: "u2", author: "b", state: "Closed", timestamp: "t2", labels: ["z"] }],
+    "junk",
+  ]);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].source_id, "101");
+  assert.equal(items[0].title, "A");
+  assert.deepEqual(items[0].labels, ["x", "y"]);
+});
+
+test("normalizeItems keeps incomplete rows so schema_match_rate drops", () => {
+  const items = normalizeItems([[{ source_id: "1", title: "t" }]]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].author, "");
+});
+
+async function harness(runClass: "cold" | "warm" | "repeat-n", repeat = 3) {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const expected = path.join(fixturesDir, "expected-items.json");
+  const result = await runBenchmark({
+    runClass,
+    repeat,
+    pages: 3,
+    repo: "octo-org/platform",
+    kind: "issues",
+    ibrBin: fakeIbr,
+    fixturesDir,
+    workDir: work,
+    env: { FAKE_IBR_ITEMS: expected },
+  });
+  return { result, work };
+}
+
+test("cold: empty cache, creates a map per page, no reuse", async () => {
+  const { result } = await harness("cold");
+  assert.equal(result.run_class, "cold");
+  assert.equal(result.metrics.items_count, 9);
+  assert.equal(result.metrics.map_created, 3);
+  assert.equal(result.metrics.map_reused, 0);
+  assert.equal(result.metrics.token_total, 3 * 1700);
+  assert.equal(result.metrics.token_input, 3 * 1250);
+  assert.equal(result.metrics.token_output, 3 * 450);
+  assert.equal(result.metrics.schema_match_rate, 1);
+  assert.equal(result.metrics.cache_hit_rate, 0);
+  assert.equal(result.runs.length, 1);
+});
+
+test("warm: primes cache unmeasured, measured run reuses with zero tokens", async () => {
+  const { result } = await harness("warm");
+  assert.equal(result.run_class, "warm");
+  assert.equal(result.metrics.map_created, 0);
+  assert.equal(result.metrics.map_reused, 3);
+  assert.equal(result.metrics.token_total, 0);
+  assert.equal(result.metrics.cache_hit_rate, 1);
+  assert.deepEqual(result.runs.map((r) => r.measured), [false, true]);
+  assert.equal(result.runs[0].map_created, 3);
+});
+
+test("repeat-n: sums n runs from empty cache and reports amortized cost", async () => {
+  const { result } = await harness("repeat-n", 4);
+  assert.equal(result.runs.length, 4);
+  assert.equal(result.metrics.map_created, 3);
+  assert.equal(result.metrics.map_reused, 9);
+  assert.equal(result.metrics.token_total, 3 * 1700);
+  assert.equal(result.metrics.items_count, 9);
+  assert.equal(result.metrics.runs, 4);
+  assert.equal(result.metrics.token_total_per_run, (3 * 1700) / 4);
+  assert.equal(result.metrics.token_total_per_item, (3 * 1700) / 4 / 9);
+  assert.equal(result.metrics.cache_hit_rate, 0.75);
+});
+
+test("uses an isolated CACHE_DIR under workDir", async () => {
+  const { work } = await harness("cold");
+  const entries = await fs.readdir(path.join(work, "cache"));
+  assert.ok(entries.length > 0);
+});
+
+test("fails clearly when ibr exits nonzero", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  await assert.rejects(
+    runBenchmark({
+      runClass: "cold", repeat: 1, pages: 1, repo: "r", kind: "issues",
+      ibrBin: fakeIbr, fixturesDir, workDir: work,
+      env: { FAKE_IBR_FAIL: "1" },
+    }),
+    /ibr exited/,
+  );
+});
+
+test("rejects repeat < 1 and pages beyond fixtures", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const base = { runClass: "repeat-n" as const, pages: 3, repo: "r", kind: "issues" as const, ibrBin: fakeIbr, fixturesDir, workDir: work, env: {} };
+  await assert.rejects(runBenchmark({ ...base, repeat: 0 }), /repeat/);
+  await assert.rejects(runBenchmark({ ...base, repeat: 1, pages: 9 }), /fixture/);
+});
