@@ -18,9 +18,7 @@ import (
 // c.Cmd is the path to the eva dataset YAML (--dataset flag value).
 // Target, Provider, BaseURL, Model and APIKeyEnv map to --target,
 // --provider, --base-url, --model and --api-key-env; each is emitted only
-// when set. Plugin sets the eva process's working directory to the plugin
-// file's parent dir (eva loads plugins.py from its CWD); pass --plugin
-// once eva supports it.
+// when set. Plugin maps to --plugin with an absolute path.
 type EvaAdapter struct{}
 
 // NewEva returns a new EvaAdapter.
@@ -38,22 +36,14 @@ func NewEva() *EvaAdapter { return &EvaAdapter{} }
 func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string]string) (*Result, error) {
 	dataset := spec.Template(c.Cmd, input)
 
-	dir := ""
+	args := []string{"run", "--dataset", dataset, "--no-tui"}
 	if c.Plugin != "" {
 		plugin, err := filepath.Abs(c.Plugin)
 		if err != nil {
 			return nil, fmt.Errorf("eva: resolve plugin %q: %w", c.Plugin, err)
 		}
-		dir = filepath.Dir(plugin)
-		// The process CWD changes; keep the dataset path valid.
-		abs, err := filepath.Abs(dataset)
-		if err != nil {
-			return nil, fmt.Errorf("eva: resolve dataset %q: %w", dataset, err)
-		}
-		dataset = abs
+		args = append(args, "--plugin", plugin)
 	}
-
-	args := []string{"run", "--dataset", dataset, "--no-tui"}
 	for _, f := range []struct{ flag, val string }{
 		{"--target", c.Target},
 		{"--provider", c.Provider},
@@ -71,7 +61,6 @@ func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 		stdout.Reset()
 		stderr.Reset()
 		cmd := exec.CommandContext(ctx, "eva", append(append([]string{}, args...), extra...)...)
-		cmd.Dir = dir
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
 		return cmd.Run()
