@@ -183,3 +183,28 @@ test("ibr runs with workDir as cwd so it never writes into the repo", async () =
   const rec = JSON.parse((await fs.readFile(log, "utf8")).trim().split("\n")[0]);
   assert.equal(await fs.realpath(rec.cwd), await fs.realpath(path.join(work, "w")));
 });
+
+test("parseStats reads map_skipped and defaults to empty when absent", () => {
+  const base = { schemaVersion: 1, ...stats() };
+  assert.deepEqual(parseStats(JSON.stringify(base)).map_skipped, []);
+  const withSkips = parseStats(JSON.stringify({ ...base, map_skipped: [{ step: 0, reason: "value_not_found" }] }));
+  assert.deepEqual(withSkips.map_skipped, [{ step: 0, reason: "value_not_found" }]);
+});
+
+test("parseStats rejects malformed map_skipped", () => {
+  assert.throws(() => parseStats(JSON.stringify({ schemaVersion: 1, ...stats(), map_skipped: "x" })), /map_skipped/);
+  assert.throws(() => parseStats(JSON.stringify({ schemaVersion: 1, ...stats(), map_skipped: [{ step: 0 }] })), /map_skipped/);
+});
+
+test("skip reasons are reported per run and summarized in the result", async () => {
+  const { result } = await harness("cold");
+  assert.deepEqual(result.map_skip_reasons, {});
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const skipped = await runBenchmark({
+    runClass: "repeat-n", repeat: 2, pages: 3, repo: "r", kind: "issues",
+    ibrBin: fakeIbr, fixturesDir, workDir: work,
+    env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json"), FAKE_IBR_SKIP: "value_not_found" },
+  });
+  assert.deepEqual(skipped.map_skip_reasons, { value_not_found: 6 });
+  assert.deepEqual(skipped.runs[0].map_skipped, { value_not_found: 3 });
+});

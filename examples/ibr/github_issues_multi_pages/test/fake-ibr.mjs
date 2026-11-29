@@ -42,5 +42,6 @@ const stats = {
   map_created: warm ? 0 : 1,
   map_reused: warm ? 1 : 0,
   map_family_reused: 0,
+  map_skipped: process.env.FAKE_IBR_SKIP ? [{ step: 0, reason: process.env.FAKE_IBR_SKIP }] : [],
 };
 fs.writeFileSync(statsPath, JSON.stringify(stats));
