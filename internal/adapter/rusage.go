@@ -32,15 +32,35 @@ func MaxRSSToKiB(goos string, raw int64) int64 {
 	}
 }
 
-// applyUsage copies child resource usage from ps into r. Fields stay nil
-// when the platform cannot report them.
-func applyUsage(r *Result, ps *os.ProcessState) {
+// procUsage is a waited child's resource usage. MaxRSSRaw is the kernel's
+// ru_maxrss in the platform's native unit (see MaxRSSToKiB); 0 when unknown.
+type procUsage struct {
+	UserNs    int64
+	SysNs     int64
+	MaxRSSRaw int64
+}
+
+// usageOf extracts usage from a waited process state.
+func usageOf(ps *os.ProcessState) *procUsage {
 	if ps == nil {
+		return nil
+	}
+	return &procUsage{
+		UserNs:    int64(ps.UserTime()),
+		SysNs:     int64(ps.SystemTime()),
+		MaxRSSRaw: maxRSSRaw(ps),
+	}
+}
+
+// applyUsage copies child resource usage into r. Fields stay nil when the
+// platform cannot report them.
+func applyUsage(r *Result, u *procUsage) {
+	if u == nil {
 		return
 	}
-	r.CPUUserMs = msPtr(ps.UserTime())
-	r.CPUSysMs = msPtr(ps.SystemTime())
-	if kib := maxRSSKiB(ps, runtime.GOOS); kib > 0 {
+	r.CPUUserMs = msPtr(time.Duration(u.UserNs))
+	r.CPUSysMs = msPtr(time.Duration(u.SysNs))
+	if kib := MaxRSSToKiB(runtime.GOOS, u.MaxRSSRaw); kib > 0 {
 		r.MaxRSSKB = &kib
 	}
 }

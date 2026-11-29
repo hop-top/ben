@@ -154,6 +154,22 @@ reports `ru_maxrss` in KiB, macOS in bytes; ben normalises to KiB.
 | linux, android, freebsd, openbsd, netbsd, dragonfly, solaris, illumos, aix | KiB         | as is      |
 | anything else (incl. windows)                                         | unknown          | omitted    |
 
+Per-OS behaviour of the measurement itself:
+
+- Linux: a child's `ru_maxrss` starts at the spawning process's peak (exec
+  carries it over), so spawning straight from ben would floor every value at
+  ben's own peak. ben therefore runs the command through a short-lived
+  re-exec of itself (an internal, hidden entry point) that spawns the command
+  and reports the child's rusage back; exit status, signals, stdio and
+  cancellation behave as for a direct spawn. The shim's own startup memory is
+  the floor: about 5 MiB, so tools below that are not distinguishable from
+  it. The shim trims its own footprint before spawning; if `/proc` is
+  restricted the floor is higher (up to ~12 MiB), never wrong.
+- macOS: the parent's peak is not inherited, so the command is spawned
+  directly; a tiny child reports about 1 MiB.
+- FreeBSD, OpenBSD, NetBSD, Solaris and the rest: spawned directly; whether
+  the parent's peak is inherited there is unverified.
+
 What is counted:
 
 - Shell mode (`cmd:` alone, run via `sh -c`): the shell plus any descendants
