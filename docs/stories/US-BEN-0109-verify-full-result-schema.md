@@ -19,7 +19,7 @@ needs confidence that all documented schema fields are always present and correc
 6. `metrics` is an object; each key is a metric name; each value is a number or null.
 7. `score` is a float; `rank` is a positive integer.
 8. `raw_output` is a string (may be empty); `error` is string or null.
-9. `metadata` contains `host` (string) and `ben_version` (string).
+9. `metadata` contains `ben_version` (string); `host` is absent unless `--record-host` is given.
 10. `winner` is a string matching a candidate name, or null when scorer is `raw`.
 
 ---
@@ -84,5 +84,5 @@ Asserts:
 - Each candidate has string `name`, object `metrics`, float64 `score`,
   int `rank` >= 1, string `raw_output`, `error` is string or null.
 - `metrics` object has keys `latency_ms`, `exit_code`, `output_size`; values are numbers.
-- `metadata.host` is non-empty string; `metadata.ben_version` matches semver pattern.
+- `metadata.host` is absent by default; `metadata.ben_version` matches semver pattern.
 - `winner` is one of the candidate names or null.

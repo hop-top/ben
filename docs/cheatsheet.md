@@ -167,6 +167,9 @@ CLI: `ben run --repeat 20 --warmup 3 --aggregate p95 ...`. JSON has `trials` +
 `metric_stats` (n/mean/median/p95/min/max/stddev) per metric; table shows
 `value±stddev`.
 
+Hostname is omitted from results by default; `ben run --record-host` adds
+`metadata.host`.
+
 Suite scan dirs (in order):
 1. `~/.local/share/ben/suites/`
 2. `.ben/suites/`

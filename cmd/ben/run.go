@@ -37,6 +37,7 @@ func runCmd(v *viper.Viper) *cobra.Command {
 		repeat     int
 		warmup     int
 		aggregate  string
+		recordHost bool
 	)
 
 	cmd := &cobra.Command{
@@ -65,7 +66,7 @@ to identify duplicates.`,
 			if cli.IsDryRun(cmd) {
 				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr)
 			}
-			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf)
+			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost)
 		},
 	}
 
@@ -78,6 +79,7 @@ to identify duplicates.`,
 	f.IntVar(&repeat, "repeat", 1, "Execute each candidate N times; metrics report the aggregate (mean by default), metric_stats the spread")
 	f.IntVar(&warmup, "warmup", 0, "Discarded warmup runs per candidate (overrides suite warmup)")
 	f.StringVar(&aggregate, "aggregate", "", "Value kept per metric across repeats: mean (default), median, p95")
+	f.BoolVar(&recordHost, "record-host", false, "Record the machine hostname in result metadata (default: omitted)")
 	f.StringToStringVar(&inputKV, "input", nil, "Input key=value pairs passed to candidates")
 
 	return cmd
@@ -120,6 +122,7 @@ func runBenchmark(
 	scorerStr string,
 	inputKV map[string]string,
 	rf repeatFlags,
+	recordHost bool,
 ) error {
 	if rf.repeat != nil && *rf.repeat < 1 {
 		return output.UsageError("--repeat must be >= 1")
@@ -268,7 +271,10 @@ func runBenchmark(
 	scored := sc.Score(scorerInputs)
 
 	// 6. Build run.Run.
-	hostname, _ := os.Hostname()
+	var hostname string
+	if recordHost {
+		hostname, _ = os.Hostname()
+	}
 	runID := ulid.Make().String()
 	candidates2 := make([]run.CandidateResult, len(scored))
 	for i, sr := range scored {

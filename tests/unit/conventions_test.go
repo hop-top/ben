@@ -101,7 +101,7 @@ func TestConventions_SchemaVersion_Bumped(t *testing.T) {
 
 	var v map[string]any
 	require.NoError(t, json.Unmarshal(out, &v))
-	assert.Equal(t, "1.1", v["schema_version"],
+	assert.Equal(t, "1.2", v["schema_version"],
 		"schema_version must be bumped when surface changes (kit/console/cli §13.2)")
 	_, hasCommands := v["commands"]
 	assert.False(t, hasCommands, "--version response should omit commands array")
