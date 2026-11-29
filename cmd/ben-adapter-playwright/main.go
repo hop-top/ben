@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"hop.top/ben/internal/ghbench"
 )
 
 const (
@@ -41,12 +43,6 @@ type benchmarkOptions struct {
 	Repo  string
 	Kind  string
 	Pages int
-}
-
-type benchmarkResult struct {
-	Mode         string             `json:"mode"`
-	PagesScraped int                `json:"pages_scraped"`
-	Metrics      map[string]float64 `json:"metrics"`
 }
 
 func main() {
@@ -317,23 +313,19 @@ func runBenchmark(exampleDir string, opts benchmarkOptions, outputBase, nodeBinO
 	return nil
 }
 
-func readBenchmarkResult(outputBase string) ([]byte, *benchmarkResult, error) {
+func readBenchmarkResult(outputBase string) ([]byte, *ghbench.Result, error) {
 	jsonPath := outputBase + ".json"
 	raw, err := os.ReadFile(jsonPath)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	var result benchmarkResult
-	if err := json.Unmarshal(raw, &result); err != nil {
+	result, err := ghbench.DecodeResult(raw)
+	if err != nil {
 		return nil, nil, err
 	}
 
-	if result.Metrics == nil {
-		result.Metrics = map[string]float64{}
-	}
-
-	return raw, &result, nil
+	return raw, result, nil
 }
 
 func cloneMetrics(metrics map[string]float64) map[string]float64 {
