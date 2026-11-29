@@ -8,8 +8,15 @@ import (
 
 // MaxRSSToKiB converts a raw ru_maxrss value reported on goos to KiB.
 //
-// darwin and ios report bytes; every other unix (linux, the BSDs, solaris)
-// reports KiB already. Negative input yields 0 (unavailable).
+// Units per getrusage(2):
+//
+//	darwin, ios                  bytes
+//	linux, android, freebsd,
+//	openbsd, netbsd, dragonfly,
+//	solaris, illumos, aix        kilobytes (KiB)
+//
+// A GOOS not listed has no known unit, so the value is reported as
+// unavailable (0) instead of guessed. Non-positive input is also 0.
 func MaxRSSToKiB(goos string, raw int64) int64 {
 	if raw <= 0 {
 		return 0
@@ -17,8 +24,11 @@ func MaxRSSToKiB(goos string, raw int64) int64 {
 	switch goos {
 	case "darwin", "ios":
 		return raw / 1024
-	default:
+	case "linux", "android", "freebsd", "openbsd", "netbsd", "dragonfly",
+		"solaris", "illumos", "aix":
 		return raw
+	default:
+		return 0
 	}
 }
 
