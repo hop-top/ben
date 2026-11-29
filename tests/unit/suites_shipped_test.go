@@ -10,14 +10,17 @@ import (
 	"hop.top/ben/internal/spec"
 )
 
-// TestShippedSuites_LoadAndParse guards the three suites the repo ships:
-// each must load, carry candidates, and declare a scorer strategy that
+// TestShippedSuites_LoadAndParse guards every suite the repo ships
+// (suites/*.yaml, discovered by glob so new suites are covered): each must load, carry candidates, and declare a scorer strategy that
 // scorer.Parse accepts. This is the test that would have caught the
 // "strategy: single" (metric-less) shape the suites shipped with.
 func TestShippedSuites_LoadAndParse(t *testing.T) {
-	for _, name := range []string{"gsm8k.yaml", "mmlu.yaml", "hellaswag.yaml"} {
-		t.Run(name, func(t *testing.T) {
-			s, err := spec.Load(filepath.Join("..", "..", "suites", name))
+	paths, err := filepath.Glob(filepath.Join("..", "..", "suites", "*.yaml"))
+	require.NoError(t, err)
+	require.NotEmpty(t, paths, "no shipped suites found")
+	for _, path := range paths {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			s, err := spec.Load(path)
 			require.NoError(t, err, "suite must load")
 			assert.NotEmpty(t, s.Candidates, "suite must declare candidates")
 
