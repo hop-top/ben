@@ -82,13 +82,23 @@ func shimMain(prog string, args []string) int {
 }
 
 // trimShimRSS lowers the shim's own peak RSS before it spawns the child,
-// which inherits it. The shim is a full ben binary, and page-in of its
-// read-only mappings (code, rodata) alone is ~10 MiB of file-backed RSS.
-// Dropping those pages (they refault from the page cache on demand) and then
-// resetting the kernel's peak counter leaves the child's inherited floor at
-// roughly the Go runtime's anonymous footprint. Best effort: failures leave
-// the floor higher, never wrong.
+// which inherits it. The shim is a full ben binary; page-in of its code alone
+// is several MiB of file-backed RSS. Dropping the executable's text pages
+// (they refault from the page cache on demand) and then resetting the
+// kernel's peak counter leaves the child's inherited floor near the Go
+// runtime's anonymous footprint. Best effort: failures leave the floor
+// higher, never wrong.
+//
+// Only the executable's own r-xp mappings are touched. Text is never written,
+// so MADV_DONTNEED cannot lose data there. Read-only data mappings (r--p)
+// must be left alone: in a dynamically linked binary (cgo) the RELRO region
+// and libc's are r--p but were written by the loader's relocations, and
+// discarding them reverts to the unrelocated file contents and crashes.
 func trimShimRSS() {
+	exe, err := os.Readlink("/proc/self/exe")
+	if err != nil {
+		return
+	}
 	data, err := os.ReadFile("/proc/self/maps")
 	if err != nil {
 		return
@@ -96,12 +106,7 @@ func trimShimRSS() {
 	for _, line := range strings.Split(string(data), "\n") {
 		// addr-range perms offset dev inode path
 		f := strings.Fields(line)
-		if len(f) < 6 || !strings.HasPrefix(f[5], "/") {
-			continue
-		}
-		// Read-only private file mappings only: dropping a writable
-		// private mapping would discard modified data.
-		if f[1] != "r-xp" && f[1] != "r--p" {
+		if len(f) < 6 || f[1] != "r-xp" || f[5] != exe {
 			continue
 		}
 		lo, hi, ok := strings.Cut(f[0], "-")

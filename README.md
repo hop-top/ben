@@ -162,7 +162,7 @@ Per-OS behaviour of the measurement itself:
   re-exec of itself (an internal, hidden entry point) that spawns the command
   and reports the child's rusage back; exit status, signals, stdio and
   cancellation behave as for a direct spawn. The shim's own startup memory is
-  the floor: about 5 MiB, so tools below that are not distinguishable from
+  the floor: about 8 MiB, so tools below that are not distinguishable from
   it. The shim trims its own footprint before spawning; if `/proc` is
   restricted the floor is higher (up to ~12 MiB), never wrong.
 - macOS: the parent's peak is not inherited, so the command is spawned
