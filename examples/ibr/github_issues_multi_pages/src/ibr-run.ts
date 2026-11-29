@@ -83,6 +83,8 @@ export interface BenchmarkInput {
   fixturesDir: string;
   /** scratch dir; ibr cache lives in <workDir>/cache */
   workDir: string;
+  /** per ibr invocation; a hung browser launch is killed (default 240000) */
+  timeoutMs?: number;
   /** pass --value-attrs to ibr (opt-in; default off, as in ibr) */
   valueAttrs?: boolean;
   /** ibr commit under test, recorded in result config */
@@ -217,11 +219,16 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     try {
       await execFileAsync(input.ibrBin, args, {
         cwd: input.workDir,
+        timeout: input.timeoutMs ?? 240_000,
+        killSignal: "SIGKILL",
         env: { ...process.env, ...input.env, CACHE_DIR: cacheDir },
         maxBuffer: 64 * 1024 * 1024,
       });
     } catch (error) {
-      const err = error as { code?: unknown; stderr?: string; message: string };
+      const err = error as { code?: unknown; killed?: boolean; stderr?: string; message: string };
+      if (err.killed) {
+        throw new Error(`ibr timed out after ${input.timeoutMs ?? 240_000}ms on page ${page}`);
+      }
       throw new Error(`ibr exited with ${String(err.code)} on page ${page}: ${(err.stderr ?? err.message).trim()}`);
     }
     const stats = parseStats(await fs.readFile(statsPath, "utf8"));
