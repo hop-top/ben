@@ -96,17 +96,55 @@ func TestEva_AccuracyNotFound(t *testing.T) {
 	assert.Equal(t, 0.0, acc.(float64))
 }
 
-func TestEva_ModelPassedAsTarget(t *testing.T) {
-	// Script prints args so we can verify --target is passed.
+func TestEva_TargetConfigFlags(t *testing.T) {
 	path := fakeEva(t, `echo "args: $@"; exit 0`)
 	defer withPath(t, path)()
 
 	a := adapter.NewEva()
-	c := spec.Candidate{Name: "mmlu", Adapter: "eva", Cmd: "dataset.yaml", Model: "claude-sonnet-4-6"}
+	c := spec.Candidate{Name: "x", Adapter: "eva", Cmd: "dataset.yaml",
+		Target: "http://agent", Provider: "openai", BaseURL: "http://gw/v1",
+		Model: "m1", APIKeyEnv: "KEY_ENV"}
 	r, err := a.Run(context.Background(), c, nil)
 	require.NoError(t, err)
-	assert.Contains(t, r.Output, "--target")
-	assert.Contains(t, r.Output, "claude-sonnet-4-6")
+	for _, want := range []string{"--target http://agent", "--provider openai",
+		"--base-url http://gw/v1", "--model m1", "--api-key-env KEY_ENV"} {
+		assert.Contains(t, r.Output, want)
+	}
+}
+
+func TestEva_ModelIsNotTarget(t *testing.T) {
+	path := fakeEva(t, `echo "args: $@"; exit 0`)
+	defer withPath(t, path)()
+
+	a := adapter.NewEva()
+	c := spec.Candidate{Name: "x", Adapter: "eva", Cmd: "dataset.yaml", Model: "claude-sonnet-4-6"}
+	r, err := a.Run(context.Background(), c, nil)
+	require.NoError(t, err)
+	assert.Contains(t, r.Output, "--model claude-sonnet-4-6")
+	assert.NotContains(t, r.Output, "--target")
+	assert.NotContains(t, r.Output, "--provider")
+	assert.NotContains(t, r.Output, "--base-url")
+	assert.NotContains(t, r.Output, "--api-key-env")
+}
+
+func TestEva_PluginSetsWorkDirAndAbsDataset(t *testing.T) {
+	path := fakeEva(t, `echo "pwd: $(pwd -P)"; echo "args: $@"; exit 0`)
+	defer withPath(t, path)()
+
+	plugDir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	plug := filepath.Join(plugDir, "plugins.py")
+	require.NoError(t, os.WriteFile(plug, nil, 0o644))
+
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+
+	a := adapter.NewEva()
+	c := spec.Candidate{Name: "x", Adapter: "eva", Cmd: "rel/dataset.yaml", Plugin: plug}
+	r, err := a.Run(context.Background(), c, nil)
+	require.NoError(t, err)
+	assert.Contains(t, r.Output, "pwd: "+plugDir)
+	assert.Contains(t, r.Output, "--dataset "+filepath.Join(wd, "rel/dataset.yaml"))
 }
 
 func TestEva_TemplateExpansion(t *testing.T) {

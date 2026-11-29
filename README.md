@@ -81,6 +81,32 @@ ben show 01HX...abc
 | `eva`      | Wraps `eva run` as a ben candidate for standard eval suites              |
 | binary     | Any `ben-adapter-*` binary on PATH; communicates via stdio JSON protocol |
 
+### eva candidate fields
+
+| Field         | `eva run` flag   | Notes                                           |
+|---------------|------------------|-------------------------------------------------|
+| `cmd`         | `--dataset`      | Dataset path; `{{input.*}}` expanded            |
+| `target`      | `--target`       | Agent URL                                       |
+| `provider`    | `--provider`     | Chat provider: `openai` or `anthropic`          |
+| `base_url`    | `--base-url`     | Chat endpoint base URL                          |
+| `model`       | `--model`        | Chat model id                                   |
+| `api_key_env` | `--api-key-env`  | Name of the env var holding the API key         |
+| `plugin`      | (none)           | Plugin file; eva runs from its parent directory |
+
+Each flag is passed only when its field is set.
+
+```yaml
+candidates:
+  - name: local-gateway
+    adapter: eva
+    cmd: "{{input.dataset}}"
+    provider: openai
+    base_url: http://localhost:12000/v1
+    model: my-model
+    api_key_env: GATEWAY_KEY
+    plugin: plugins/plugins.py
+```
+
 ---
 
 ## Metrics
