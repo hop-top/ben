@@ -127,24 +127,32 @@ func TestEva_ModelIsNotTarget(t *testing.T) {
 	assert.NotContains(t, r.Output, "--api-key-env")
 }
 
-func TestEva_PluginSetsWorkDirAndAbsDataset(t *testing.T) {
+func TestEva_PluginPassedAbsolute(t *testing.T) {
 	path := fakeEva(t, `echo "pwd: $(pwd -P)"; echo "args: $@"; exit 0`)
 	defer withPath(t, path)()
 
-	plugDir, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	plug := filepath.Join(plugDir, "plugins.py")
-	require.NoError(t, os.WriteFile(plug, nil, 0o644))
-
 	wd, err := os.Getwd()
+	require.NoError(t, err)
+	wdReal, err := filepath.EvalSymlinks(wd)
 	require.NoError(t, err)
 
 	a := adapter.NewEva()
-	c := spec.Candidate{Name: "x", Adapter: "eva", Cmd: "rel/dataset.yaml", Plugin: plug}
+	c := spec.Candidate{Name: "x", Adapter: "eva", Cmd: "rel/dataset.yaml", Plugin: "plug/plugins.py"}
 	r, err := a.Run(context.Background(), c, nil)
 	require.NoError(t, err)
-	assert.Contains(t, r.Output, "pwd: "+plugDir)
-	assert.Contains(t, r.Output, "--dataset "+filepath.Join(wd, "rel/dataset.yaml"))
+	assert.Contains(t, r.Output, "--plugin "+filepath.Join(wd, "plug/plugins.py"))
+	assert.Contains(t, r.Output, "--dataset rel/dataset.yaml")
+	assert.Contains(t, r.Output, "pwd: "+wdReal)
+}
+
+func TestEva_NoPluginNoFlag(t *testing.T) {
+	path := fakeEva(t, `echo "args: $@"; exit 0`)
+	defer withPath(t, path)()
+
+	a := adapter.NewEva()
+	r, err := a.Run(context.Background(), spec.Candidate{Name: "x", Adapter: "eva", Cmd: "d.yaml"}, nil)
+	require.NoError(t, err)
+	assert.NotContains(t, r.Output, "--plugin")
 }
 
 func TestEva_TemplateExpansion(t *testing.T) {

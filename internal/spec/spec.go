@@ -58,8 +58,7 @@ type Candidate struct {
 	Provider  string `yaml:"provider"`    // --provider (openai|anthropic)
 	BaseURL   string `yaml:"base_url"`    // --base-url
 	APIKeyEnv string `yaml:"api_key_env"` // --api-key-env (env var name)
-	// Plugin is a path to an eva plugin file; the eva process runs from
-	// its parent directory.
+	// Plugin is a path to an eva plugin file (--plugin).
 	Plugin string `yaml:"plugin"`
 }
 

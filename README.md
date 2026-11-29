@@ -91,7 +91,7 @@ ben show 01HX...abc
 | `base_url`    | `--base-url`     | Chat endpoint base URL                          |
 | `model`       | `--model`        | Chat model id                                   |
 | `api_key_env` | `--api-key-env`  | Name of the env var holding the API key         |
-| `plugin`      | (none)           | Plugin file; eva runs from its parent directory |
+| `plugin`      | `--plugin`       | Plugin file; passed as an absolute path         |
 
 Each flag is passed only when its field is set.
 
