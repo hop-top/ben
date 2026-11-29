@@ -22,6 +22,8 @@ export interface RunStats {
   cache: { hits: number; misses: number; created: number };
   map_created: number;
   map_reused: number;
+  /** ibr >= f293fbc; [] when absent */
+  map_skipped: { step: number; reason: string }[];
 }
 
 export interface IbrMetrics extends BenchmarkMetrics {
@@ -41,6 +43,8 @@ export interface RunRecord {
   map_reused: number;
   cache_hits: number;
   cache_misses: number;
+  /** skip reason code -> count (ibr map_skipped) */
+  map_skipped: Record<string, number>;
 }
 
 export interface IbrBenchmarkResult {
@@ -52,6 +56,8 @@ export interface IbrBenchmarkResult {
   items: GithubIssueItem[];
   metrics: IbrMetrics;
   runs: RunRecord[];
+  /** skip reason code -> count over measured runs */
+  map_skip_reasons: Record<string, number>;
   /** how ibr was invoked; recorded so results are reproducible */
   config: IbrConfig;
   generated_at: string;
@@ -100,6 +106,22 @@ function num(value: unknown, name: string): number {
   return value;
 }
 
+function parseSkips(value: unknown): { step: number; reason: string }[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("ibr stats map_skipped must be an array");
+  return value.map((entry) => {
+    if (!entry || typeof entry.step !== "number" || typeof entry.reason !== "string") {
+      throw new Error("ibr stats map_skipped entries need numeric step and string reason");
+    }
+    return { step: entry.step, reason: entry.reason };
+  });
+}
+
+function countReasons(skips: { reason: string }[], into: Record<string, number> = {}): Record<string, number> {
+  for (const skip of skips) into[skip.reason] = (into[skip.reason] ?? 0) + 1;
+  return into;
+}
+
 export function parseStats(raw: string): RunStats {
   const doc = JSON.parse(raw) as Record<string, any>;
   if (doc.schemaVersion !== 1) {
@@ -126,6 +148,7 @@ export function parseStats(raw: string): RunStats {
     },
     map_created: num(doc.map_created, "map_created"),
     map_reused: num(doc.map_reused, "map_reused"),
+    map_skipped: parseSkips(doc.map_skipped),
   };
 }
 
@@ -181,6 +204,7 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     cache: { hits: 0, misses: 0, created: 0 },
     map_created: 0,
     map_reused: 0,
+    map_skipped: [],
   };
   const rawExtracts: unknown[] = [];
   const started = performance.now();
@@ -209,6 +233,7 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     total.cache.created += stats.cache.created;
     total.map_created += stats.map_created;
     total.map_reused += stats.map_reused;
+    total.map_skipped.push(...stats.map_skipped);
     rawExtracts.push(JSON.parse(await fs.readFile(outPath, "utf8")));
   }
 
@@ -235,6 +260,7 @@ function record(index: number, measured: boolean, pass: PassResult): RunRecord {
     map_reused: pass.stats.map_reused,
     cache_hits: pass.stats.cache.hits,
     cache_misses: pass.stats.cache.misses,
+    map_skipped: countReasons(pass.stats.map_skipped),
   };
 }
 
@@ -315,6 +341,7 @@ export async function runBenchmark(input: BenchmarkInput): Promise<IbrBenchmarkR
     items: last.items,
     metrics,
     runs,
+    map_skip_reasons: measured.reduce((acc, p) => countReasons(p.stats.map_skipped, acc), {} as Record<string, number>),
     config: {
       ibr_commit: input.ibrCommit ?? "unknown",
       provider: input.env.AI_PROVIDER ?? process.env.AI_PROVIDER ?? "openai",
