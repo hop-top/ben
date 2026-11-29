@@ -1,7 +1,7 @@
 # GitHub Issues Multi-Page Playwright Benchmark Example
 
-This example is the Playwright baseline for the future `irb` vs Playwright benchmark described in
-`docs/plans/2026-03-31-irb-vs-playwright-github-issues-benchmark.md`.
+This example is the Playwright baseline for the future `ibr` vs Playwright benchmark described in
+`docs/plans/2026-03-31-ibr-vs-playwright-github-issues-benchmark.md`.
 
 It is intentionally standalone:
 
@@ -19,8 +19,8 @@ The example demonstrates two modes:
 The fixture mode exists to keep extraction logic stable and reviewable. The live mode exists to
 collect real latency and extraction evidence against GitHub.
 
-This example does **not** implement the `irb` side yet. It defines the Playwright baseline and the
-result shape that future `ben-adapter-playwright` and `ben-adapter-irb` wrappers should share.
+The `ibr` side lives in `examples/ibr/github_issues_multi_pages/`. Both sides emit the result shape
+in `src/schema.ts`, mirrored in Go by `internal/ghbench`.
 
 ## Install
 
@@ -128,8 +128,7 @@ PATH="/tmp:$PATH" ben run \
   --format json
 ```
 
-The matching `ben-adapter-irb` wrapper should emit the same normalized items and align its metrics
-to:
+The matching `ben-adapter-ibr` wrapper emits the same normalized items and the same metrics:
 
 - `items_count`
 - `latency_ms`

@@ -1,18 +1,26 @@
-# IRB vs Playwright Benchmark on GitHub Issues Multi-Page Lists
+# IBR vs Playwright Benchmark on GitHub Issues Multi-Page Lists
 
 *2026-03-31*
 
 ## Objective
 
-Define a repeatable benchmark that demonstrates the core `irb` value proposition against a
+Define a repeatable benchmark that demonstrates the core `ibr` value proposition against a
 Playwright baseline:
 
-- `irb` spends tokens on the first run to build a page map
+- `ibr` spends tokens on the first run to build a page map
 - subsequent runs on the same layout reuse that map
 - amortized token cost should fall while extraction quality stays stable
 
-This plan does not add `ben` adapter code yet. It documents the benchmark design and introduces
-the standalone Playwright example that future `ben` wrappers will call.
+## Status
+
+- Playwright baseline: `examples/playwright/github_issues_multi_pages/` + `cmd/ben-adapter-playwright`.
+- ibr side: `examples/ibr/github_issues_multi_pages/` (harness, fake-ibr tests, `suite.yaml`)
+  + `cmd/ben-adapter-ibr`.
+- Shared result shape: `internal/ghbench` (Go); TypeScript mirror in the Playwright example's
+  `src/schema.ts`.
+- The tool is `ibr` (Intent Browser Runtime).
+- Fixture runs of the ibr side call a real LLM provider on every cache miss; results are
+  non-deterministic and are not committed.
 
 ## First Target
 
@@ -35,14 +43,16 @@ The benchmark should compare the following run classes:
 
 | Run class | Description | Primary evidence |
 |-----------|-------------|------------------|
-| `irb-cold` | First run with no prior page map available | token cost, latency, map creation |
-| `irb-warm` | Same layout with a reusable page map already available | reduced tokens, reduced setup work |
-| `irb-repeat-n` | Repeated warm runs over the same layout family | amortized token cost per run and per item |
+| `ibr-cold` | First run with no prior page map available | token cost, latency, map creation |
+| `ibr-warm` | Same layout with a reusable page map already available | reduced tokens, reduced setup work |
+| `ibr-repeat-n` | Repeated warm runs over the same layout family | amortized token cost per run and per item |
 | `playwright-fixture` | Deterministic fixture replay over committed HTML snapshots | schema stability, regression detection |
 | `playwright-live` | Authenticated live run over GitHub issue pages | real-world baseline latency and extraction fidelity |
 
-The Playwright example added in this step covers the last two rows. `irb` runs are documented here
-so the future `ben-adapter-irb` wrapper can align to the same output and metric shape.
+The Playwright example covers the last two rows. The ibr example covers the first three:
+`cold` = empty cache, one pass; `warm` = one unmeasured priming pass, then one measured pass;
+`repeat-n` = n measured passes from an empty cache, metrics summed. A pass is one `ibr`
+invocation per fixture page (maps are keyed by URL).
 
 ## Normalized Item Schema
 
@@ -82,12 +92,15 @@ The benchmark should standardize the following metrics across future wrappers:
 | `items_count` | number of normalized items emitted | adapter result |
 | `latency_ms` | end-to-end run latency | adapter result |
 | `schema_match_rate` | share of extracted items that fully satisfy the schema | adapter result |
-| `token_input` | input tokens spent by the extractor | `irb` stats or `0` for Playwright |
-| `token_output` | output tokens spent by the extractor | `irb` stats or `0` for Playwright |
-| `token_total` | total tokens spent | derived |
-| `map_created` | whether a new page map was built | `irb` stats |
-| `map_reused` | whether an existing page map was reused | `irb` stats |
-| `cache_hit_rate` | cache reuse ratio if available | `irb` stats |
+| `token_input` | input tokens spent by the extractor | `ibr --stats-json` `tokenUsage.prompt`, `0` for Playwright |
+| `token_output` | output tokens spent by the extractor | `tokenUsage.completion`, `0` for Playwright |
+| `token_total` | total tokens spent | `tokenUsage.total` |
+| `map_created` | extract page maps built this run (count) | `map_created` |
+| `map_reused` | extract page maps replayed from cache (count) | `map_reused` |
+| `cache_hit_rate` | cache reuse ratio | `cache.hits / (cache.hits + cache.misses)`, `0` with no lookups |
+
+For `repeat-n` the ibr harness also reports `runs`, `token_total_per_run` and
+`token_total_per_item`. `map_family_reused` is not reported (layout families are off).
 
 Notes:
 
@@ -134,7 +147,7 @@ object. Future `ben` wrappers can reuse that JSON payload directly.
 
 ## Future `ben` Integration
 
-The long-term benchmark flow should use thin wrappers instead of embedding Playwright or `irb`
+The long-term benchmark flow should use thin wrappers instead of embedding Playwright or `ibr`
 logic inside `ben` directly.
 
 Planned wrappers:
@@ -142,9 +155,9 @@ Planned wrappers:
 - `ben-adapter-playwright`
   - invokes the standalone Playwright example harness
   - returns normalized items and benchmark metrics in the adapter JSON shape
-- `ben-adapter-irb`
-  - invokes `irb`
-  - reads `irb`'s machine-readable token and cache stats
+- `ben-adapter-ibr`
+  - invokes the ibr harness, which runs `ibr --mode dom --stats-json`
+  - reads `ibr`'s machine-readable token and map stats
   - maps them into the same metric contract as Playwright
 
 The future suite should use:
@@ -194,19 +207,9 @@ Use -buildvcs=false to disable VCS stamping.
 That issue is separate from this Playwright scaffold. If later benchmark work extends repo-wide Go
 verification, the e2e harness or build flags should be adjusted independently.
 
-## Deliverables In This Step
-
-This step should add:
+## Deliverables
 
 - this planning document
-- `examples/playwright/github_issues_multi_pages/`
-- deterministic fixture HTML snapshots
-- expected normalized JSON items
-- baseline JSON, Markdown, and HTML reports generated from fixture mode
-
-This step should not add:
-
-- `ben` adapter code
-- `irb` integration code
-- repo-wide JS tooling outside the example directory
-
+- `examples/playwright/github_issues_multi_pages/`: fixtures, baseline artifacts, harness
+- `examples/ibr/github_issues_multi_pages/`: ibr harness, tests, `suite.yaml`
+- `cmd/ben-adapter-playwright`, `cmd/ben-adapter-ibr`, `internal/ghbench`
