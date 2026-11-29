@@ -51,6 +51,16 @@ type Candidate struct {
 	// InputFile (cli adapter) is a path whose contents are piped to the
 	// command's stdin. {{input.*}} is expanded.
 	InputFile string `yaml:"input_file"`
+
+	// Eva adapter: chat/agent target configuration. Each maps to the
+	// matching `eva run` flag and is emitted only when set.
+	Target    string `yaml:"target"`      // --target (agent URL)
+	Provider  string `yaml:"provider"`    // --provider (openai|anthropic)
+	BaseURL   string `yaml:"base_url"`    // --base-url
+	APIKeyEnv string `yaml:"api_key_env"` // --api-key-env (env var name)
+	// Plugin is a path to an eva plugin file; the eva process runs from
+	// its parent directory.
+	Plugin string `yaml:"plugin"`
 }
 
 // Scorer configures how candidates are ranked.
