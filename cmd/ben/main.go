@@ -31,7 +31,10 @@ const (
 	// 1.0 → 1.1: additive — `ben run` emits per-phase progress events on
 	// stderr; `ben list`/`show` carry an `_meta` provenance envelope under
 	// --format json|yaml; root honours §8.6 delegation policy (cli.WithPolicy).
-	schemaVersion = "1.1"
+	//
+	// 1.1 → 1.2: additive — `ben run --record-host` flag; metadata.host
+	// is omitted from results unless set.
+	schemaVersion = "1.2"
 )
 
 // version is set by the linker (-X main.version=<tag>) during release

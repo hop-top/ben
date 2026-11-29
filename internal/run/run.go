@@ -40,9 +40,10 @@ type MetricStat struct {
 	N      int     `json:"n"`
 }
 
-// Metadata captures environment info at run time.
+// Metadata captures environment info at run time. Host is opt-in
+// (ben run --record-host) and omitted when empty.
 type Metadata struct {
-	Host       string `json:"host"`
+	Host       string `json:"host,omitempty"`
 	BenVersion string `json:"ben_version"`
 }
 

@@ -212,3 +212,13 @@ func TestE2E_RepeatWarmupFlags(t *testing.T) {
 		assert.Equal(t, 6, c.MetricStats["latency_ms"].N)
 	}
 }
+
+func TestMetadata_HostOmittedWhenEmpty(t *testing.T) {
+	b, err := json.Marshal(run.Metadata{BenVersion: "0.1.0"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "host")
+
+	b, err = json.Marshal(run.Metadata{Host: "box", BenVersion: "0.1.0"})
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"host":"box"`)
+}

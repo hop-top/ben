@@ -15,7 +15,7 @@ package stories_test
 //     with weighted scorer), rank (int, non-null), raw_output (string),
 //     error absent or string.
 //   - metrics object contains latency_ms, exit_code, output_size; all numbers.
-//   - metadata.host is non-empty.
+//   - metadata.host is omitted by default (privacy); ben_version is set.
 //   - winner is one of the candidate names (non-null with weighted scorer).
 //
 // Known notes:
@@ -168,8 +168,9 @@ func TestUS_BEN_0109_FullResultSchema(t *testing.T) {
 	meta, ok := metaRaw.(map[string]any)
 	require.True(t, ok, "metadata is not an object")
 
-	host, _ := meta["host"].(string)
-	assert.NotEmpty(t, host, "metadata.host is empty")
+	_, hasHost := meta["host"]
+	assert.False(t, hasHost, "metadata.host must be omitted unless --record-host is given")
+	assert.NotEmpty(t, meta["ben_version"], "metadata.ben_version missing")
 
 	// --- winner ---
 

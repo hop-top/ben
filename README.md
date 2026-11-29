@@ -263,6 +263,9 @@ Each candidate records `trials` (one metric map per measured run) and
 `aggregate` says otherwise); scorers, `ben compare` and `ben list` use it.
 Table output shows `metric=value±stddev` plus `n=<repeat>`.
 
+Results omit the machine hostname by default (privacy). `ben run --record-host`
+stores it as `metadata.host`.
+
 ---
 
 ## Plugin protocol

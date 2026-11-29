@@ -91,3 +91,30 @@ func TestRunCommand_TableFormat(t *testing.T) {
 	assert.Contains(t, string(out), "Rank")
 	assert.Contains(t, string(out), "Name")
 }
+
+// TestRunCommand_RecordHost — host is omitted by default and recorded
+// only with --record-host.
+func TestRunCommand_RecordHost(t *testing.T) {
+	ben := buildBen(t)
+	hostOf := func(extra ...string) (string, bool) {
+		args := append([]string{"run", "--task", "host smoke",
+			"--candidates", "e=cli=echo hi", "--metric", "exit_code", "--format", "json"}, extra...)
+		cmd := exec.Command(ben, args...)
+		cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+t.TempDir())
+		out, err := cmd.Output()
+		require.NoError(t, err, "ben run failed: %s", out)
+		var r struct {
+			Metadata map[string]any `json:"metadata"`
+		}
+		require.NoError(t, json.Unmarshal(out, &r))
+		h, ok := r.Metadata["host"].(string)
+		return h, ok
+	}
+	_, ok := hostOf()
+	assert.False(t, ok, "host must be omitted by default")
+
+	want, _ := os.Hostname()
+	got, ok := hostOf("--record-host")
+	assert.True(t, ok, "host must be present with --record-host")
+	assert.Equal(t, want, got)
+}

@@ -135,7 +135,7 @@ candidates:
 
 winner: xray              # null if scorer=raw
 metadata:
-  host: macbook-pro
+  host: macbook-pro       # only with --record-host
   ben_version: 0.1.0
 ```
 
