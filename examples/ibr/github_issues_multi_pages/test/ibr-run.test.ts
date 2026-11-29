@@ -208,3 +208,15 @@ test("skip reasons are reported per run and summarized in the result", async () 
   assert.deepEqual(skipped.map_skip_reasons, { value_not_found: 6 });
   assert.deepEqual(skipped.runs[0].map_skipped, { value_not_found: 3 });
 });
+
+test("a hung ibr invocation is killed after timeoutMs", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  await assert.rejects(
+    runBenchmark({
+      runClass: "cold", repeat: 1, pages: 1, repo: "r", kind: "issues",
+      ibrBin: fakeIbr, fixturesDir, workDir: work, timeoutMs: 500,
+      env: { FAKE_IBR_HANG: "1" },
+    }),
+    /timed out after 500ms/,
+  );
+});

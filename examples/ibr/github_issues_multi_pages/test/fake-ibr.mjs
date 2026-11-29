@@ -9,11 +9,13 @@ if (process.env.FAKE_IBR_FAIL) {
   process.stderr.write("fake ibr failure\n");
   process.exit(3);
 }
+if (process.env.FAKE_IBR_HANG) setInterval(() => {}, 1000);
 const flag = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
 if (process.env.FAKE_IBR_ARGS_LOG) fs.appendFileSync(process.env.FAKE_IBR_ARGS_LOG, JSON.stringify({ argv: argv.slice(0, -1), cwd: process.cwd() }) + "\n");
+if (process.env.FAKE_IBR_HANG) await new Promise(() => {});
 const statsPath = flag("--stats-json");
 const outPath = flag("-o") ?? flag("--output");
 const prompt = argv[argv.length - 1];

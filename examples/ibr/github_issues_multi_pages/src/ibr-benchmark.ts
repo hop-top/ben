@@ -65,6 +65,7 @@ async function main(): Promise<void> {
     repo,
     kind,
     ibrBin,
+    timeoutMs: args.has("--timeout-ms") ? Number(args.get("--timeout-ms")) : undefined,
     valueAttrs: args.has("--value-attrs"),
     ibrCommit: args.get("--ibr-commit") ?? process.env.IBR_COMMIT,
     fixturesDir,
