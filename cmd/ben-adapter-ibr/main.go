@@ -39,8 +39,9 @@ type adapterRequest struct {
 }
 
 type adapterResponse struct {
-	Metrics map[string]float64 `json:"metrics"`
-	Output  string             `json:"output"`
+	Metrics    map[string]float64 `json:"metrics"`
+	Output     string             `json:"output"`
+	Directions map[string]string  `json:"directions,omitempty"`
 }
 
 type benchmarkOptions struct {
@@ -91,6 +92,7 @@ func main() {
 
 	resp := adapterResponse{Metrics: cloneMetrics(result.Metrics), Output: string(raw)}
 	resp.Metrics["pages_scraped"] = float64(result.PagesScraped)
+	resp.Directions = ghbench.Directions()
 	if err := json.NewEncoder(os.Stdout).Encode(resp); err != nil {
 		failf("encode response: %v", err)
 	}

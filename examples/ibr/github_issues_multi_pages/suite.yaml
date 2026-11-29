@@ -1,0 +1,40 @@
+name: ibr-vs-playwright-github-issues
+description: ibr (cold, warm, repeat-n) vs Playwright over the committed GitHub issues fixtures
+version: 1
+
+task:
+  prompt: "Extract normalized issues from three GitHub issues list pages"
+
+# Candidate cmds are --flag lists parsed by the adapters. The ibr candidates
+# call a real LLM provider on every cache miss; run with BEN_IBR_BIN pointing
+# at an ibr build that has --stats-json and the extract page-map cache.
+candidates:
+  - name: playwright
+    adapter: playwright
+    cmd: "--mode fixtures --repo octo-org/platform --kind issues --pages 3"
+  - name: ibr-cold
+    adapter: ibr
+    cmd: "--run-class cold --repo octo-org/platform --kind issues --pages 3"
+  - name: ibr-warm
+    adapter: ibr
+    cmd: "--run-class warm --repo octo-org/platform --kind issues --pages 3"
+  - name: ibr-repeat-5
+    adapter: ibr
+    cmd: "--run-class repeat-n --repeat 5 --repo octo-org/platform --kind issues --pages 3"
+
+metrics:
+  - items_count
+  - latency_ms
+  - schema_match_rate
+  - token_input
+  - token_output
+  - token_total
+  - map_created
+  - map_reused
+  - cache_hit_rate
+
+scorer:
+  strategy: raw
+
+registry:
+  push: false
