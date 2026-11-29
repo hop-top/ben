@@ -65,6 +65,8 @@ async function main(): Promise<void> {
     repo,
     kind,
     ibrBin,
+    valueAttrs: args.has("--value-attrs"),
+    ibrCommit: args.get("--ibr-commit") ?? process.env.IBR_COMMIT,
     fixturesDir,
     workDir,
     env: {},

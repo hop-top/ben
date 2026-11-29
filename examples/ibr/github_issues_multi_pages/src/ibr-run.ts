@@ -52,7 +52,19 @@ export interface IbrBenchmarkResult {
   items: GithubIssueItem[];
   metrics: IbrMetrics;
   runs: RunRecord[];
+  /** how ibr was invoked; recorded so results are reproducible */
+  config: IbrConfig;
   generated_at: string;
+}
+
+export interface IbrConfig {
+  /** ibr commit under test, as declared by the operator (ibr does not report it) */
+  ibr_commit: string;
+  provider: string;
+  model: string;
+  /** ibr --value-attrs: keep datetime/value/data-* in the DOM view */
+  value_attrs: boolean;
+  dom_mode: "dom";
 }
 
 export interface BenchmarkInput {
@@ -65,6 +77,10 @@ export interface BenchmarkInput {
   fixturesDir: string;
   /** scratch dir; ibr cache lives in <workDir>/cache */
   workDir: string;
+  /** pass --value-attrs to ibr (opt-in; default off, as in ibr) */
+  valueAttrs?: boolean;
+  /** ibr commit under test, recorded in result config */
+  ibrCommit?: string;
   env: Record<string, string | undefined>;
 }
 
@@ -173,9 +189,10 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     const url = pathToFileURL(path.join(input.fixturesDir, `page-${page}.html`)).href;
     const statsPath = path.join(input.workDir, `${tag}-page-${page}.stats.json`);
     const outPath = path.join(input.workDir, `${tag}-page-${page}.extract.json`);
-    const args = ["--mode", "dom", "-q", "--stats-json", statsPath, "-o", outPath, buildPrompt(url)];
+    const args = ["--mode", "dom", "-q", ...(input.valueAttrs ? ["--value-attrs"] : []), "--stats-json", statsPath, "-o", outPath, buildPrompt(url)];
     try {
       await execFileAsync(input.ibrBin, args, {
+        cwd: input.workDir,
         env: { ...process.env, ...input.env, CACHE_DIR: cacheDir },
         maxBuffer: 64 * 1024 * 1024,
       });
@@ -298,6 +315,13 @@ export async function runBenchmark(input: BenchmarkInput): Promise<IbrBenchmarkR
     items: last.items,
     metrics,
     runs,
+    config: {
+      ibr_commit: input.ibrCommit ?? "unknown",
+      provider: input.env.AI_PROVIDER ?? process.env.AI_PROVIDER ?? "openai",
+      model: input.env.AI_MODEL ?? process.env.AI_MODEL ?? "default",
+      value_attrs: input.valueAttrs === true,
+      dom_mode: "dom",
+    },
     generated_at: new Date().toISOString(),
   };
 }

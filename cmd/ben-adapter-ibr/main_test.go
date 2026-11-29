@@ -86,7 +86,7 @@ func TestResolveExampleDirEnvOverrideAndMissing(t *testing.T) {
 }
 
 func TestHarnessArgs(t *testing.T) {
-	args := harnessArgs(benchmarkOptions{RunClass: "warm", Repo: "o/r", Kind: "issues", Pages: 3, Repeat: 5}, "/out/base", "/bin/ibr")
+	args := harnessArgs(benchmarkOptions{RunClass: "warm", Repo: "o/r", Kind: "issues", Pages: 3, Repeat: 5}, "/out/base", "/bin/ibr", "")
 	assert.Equal(t, []string{
 		"--experimental-strip-types", "src/ibr-benchmark.ts",
 		"--mode", "fixtures", "--run-class", "warm", "--repeat", "5",
@@ -96,7 +96,7 @@ func TestHarnessArgs(t *testing.T) {
 }
 
 func TestHarnessArgsOmitsIbrBinWhenUnset(t *testing.T) {
-	args := harnessArgs(benchmarkOptions{RunClass: "cold", Repo: "o/r", Kind: "issues", Pages: 1, Repeat: 1}, "/out/base", "")
+	args := harnessArgs(benchmarkOptions{RunClass: "cold", Repo: "o/r", Kind: "issues", Pages: 1, Repeat: 1}, "/out/base", "", "")
 	assert.NotContains(t, args, "--ibr-bin")
 }
 
@@ -128,7 +128,7 @@ func TestRunBenchmarkWithFakeIbr(t *testing.T) {
 
 	base := filepath.Join(t.TempDir(), "bench")
 	opts := benchmarkOptions{RunClass: "warm", Repo: defaultRepo, Kind: defaultKind, Pages: 3, Repeat: 5}
-	require.NoError(t, runBenchmark(exampleDir, opts, base, node, fake))
+	require.NoError(t, runBenchmark(exampleDir, opts, base, node, fake, ""))
 
 	_, res, err := readBenchmarkResult(base)
 	require.NoError(t, err)
@@ -150,7 +150,7 @@ func TestRunBenchmarkSurfacesHarnessFailure(t *testing.T) {
 	t.Setenv("FAKE_IBR_FAIL", "1")
 	fake := filepath.Join(exampleDir, "test", "fake-ibr.mjs")
 	err = runBenchmark(exampleDir, benchmarkOptions{RunClass: "cold", Repo: defaultRepo, Kind: defaultKind, Pages: 1, Repeat: 1},
-		filepath.Join(t.TempDir(), "b"), node, fake)
+		filepath.Join(t.TempDir(), "b"), node, fake, "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ibr exited")
 }
@@ -171,4 +171,27 @@ func TestShippedSuiteParsesAndCandidatesAreValid(t *testing.T) {
 		seen[opts.RunClass] = true
 	}
 	assert.Equal(t, map[string]bool{"cold": true, "warm": true, "repeat-n": true}, seen)
+}
+
+func TestValueAttrsAndCommitFlow(t *testing.T) {
+	opts, err := requestOptions(&adapterRequest{Candidate: candidate{Cmd: "--value-attrs"}})
+	require.NoError(t, err)
+	assert.True(t, opts.ValueAttrs)
+
+	opts, err = requestOptions(&adapterRequest{Input: map[string]any{"value_attrs": "true"}})
+	require.NoError(t, err)
+	assert.True(t, opts.ValueAttrs)
+
+	opts, err = requestOptions(&adapterRequest{})
+	require.NoError(t, err)
+	assert.False(t, opts.ValueAttrs)
+
+	args := harnessArgs(benchmarkOptions{RunClass: "cold", Repo: "o/r", Kind: "issues", Pages: 1, Repeat: 1, ValueAttrs: true}, "/o", "/bin/ibr", "93cadd2")
+	assert.Contains(t, args, "--value-attrs")
+	assert.Contains(t, args, "--ibr-commit")
+	assert.Contains(t, args, "93cadd2")
+
+	args = harnessArgs(benchmarkOptions{RunClass: "cold", Repo: "o/r", Kind: "issues", Pages: 1, Repeat: 1}, "/o", "/bin/ibr", "")
+	assert.NotContains(t, args, "--value-attrs")
+	assert.NotContains(t, args, "--ibr-commit")
 }
