@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// Fake ibr for harness tests. Emulates --stats-json, -o and a per-URL map cache in CACHE_DIR.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+
+const argv = process.argv.slice(2);
+if (process.env.FAKE_IBR_FAIL) {
+  process.stderr.write("fake ibr failure\n");
+  process.exit(3);
+}
+const flag = (name) => {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const statsPath = flag("--stats-json");
+const outPath = flag("-o") ?? flag("--output");
+const prompt = argv[argv.length - 1];
+const url = /^url: (\S+)/m.exec(prompt)?.[1] ?? "";
+const page = Number(/page-(\d+)\.html/.exec(url)?.[1] ?? "0");
+
+const cacheDir = process.env.CACHE_DIR;
+if (!cacheDir) {
+  process.stderr.write("CACHE_DIR not set\n");
+  process.exit(4);
+}
+fs.mkdirSync(path.join(cacheDir, "extract"), { recursive: true });
+const key = crypto.createHash("sha256").update(prompt).digest("hex");
+const entry = path.join(cacheDir, "extract", `${key}.json`);
+const warm = fs.existsSync(entry);
+if (!warm) fs.writeFileSync(entry, "{}");
+
+const all = JSON.parse(fs.readFileSync(process.env.FAKE_IBR_ITEMS, "utf8"));
+const pageItems = all.slice((page - 1) * 3, page * 3);
+fs.writeFileSync(outPath, JSON.stringify([pageItems]));
+
+const stats = {
+  schemaVersion: 1,
+  tokenUsage: warm ? { prompt: 0, completion: 0, total: 0 } : { prompt: 1250, completion: 450, total: 1700 },
+  cache: warm ? { hits: 1, misses: 0, created: 0 } : { hits: 0, misses: 1, created: 1 },
+  map_created: warm ? 0 : 1,
+  map_reused: warm ? 1 : 0,
+  map_family_reused: 0,
+};
+fs.writeFileSync(statsPath, JSON.stringify(stats));
