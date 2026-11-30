@@ -17,7 +17,7 @@ import (
 // US-BEN-0206: ben suite show
 //
 // Story: as a user I want `ben suite show <name>` to display full details of a
-// named benchmark suite, and to exit 1 with a "not found" message when the suite
+// named benchmark suite, and to exit 3 with a "not found" message when the suite
 // does not exist.
 
 const showSuiteYAML = `
@@ -149,12 +149,12 @@ func TestUS_BEN_0206_SuiteShow(t *testing.T) {
 			"YAML 'name' must match suite name")
 	})
 
-	t.Run("nonexistent_exits_1", func(t *testing.T) {
-		// AC: `ben suite show nonexistent` exits 1 and stderr matches "not found".
+	t.Run("nonexistent_exits_3", func(t *testing.T) {
+		// AC: `ben suite show nonexistent` exits 3 and stderr matches "not found".
 		emptyDir := t.TempDir()
 		_, stderr, code, err := runSuiteShow(t, ben, emptyDir, "nonexistent")
 		require.Error(t, err, "ben suite show nonexistent must exit non-zero")
-		assert.Equal(t, 1, code, "exit code must be 1 for missing suite")
+		assert.Equal(t, 3, code, "exit code must be 3 (NOT_FOUND) for missing suite")
 		assert.Contains(t, stderr, "not found",
 			"stderr must contain 'not found'; got: %q", stderr)
 	})

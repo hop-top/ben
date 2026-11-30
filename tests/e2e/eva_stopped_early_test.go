@@ -108,7 +108,7 @@ func TestRunEvaStoppedEarly_GateOnAccuracyFails(t *testing.T) {
 	ben, data := stopEva(t)
 	// full (0.5) clears accuracy<0.4 not firing; cut has no accuracy and must fail.
 	res := runBen(t, ben, data, stopArgs("--format", "json", "--fail-on", "accuracy<0.4")...)
-	assert.Equal(t, 1, res.code, res.all())
+	assert.Equal(t, 4, res.code, res.all())
 	assert.Contains(t, res.all(), "BEN_REGRESSION")
 	assert.Contains(t, res.all(), `candidate \"cut\"`)
 	assert.Contains(t, res.all(), "missing")

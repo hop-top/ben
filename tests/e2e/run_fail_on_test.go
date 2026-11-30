@@ -77,7 +77,7 @@ func TestRunFailOn_AbsolutePassAndFail(t *testing.T) {
 	assert.Contains(t, pass.stderr, "PASS")
 
 	fail := gateRun(t, ben, dir, "aaaaaaaaaa", "--fail-on", "output_size<20")
-	assert.Equal(t, 1, fail.code, "process exit; family code in envelope")
+	assert.Equal(t, 4, fail.code, "exit status = envelope exit_code")
 	assert.Contains(t, fail.all(), "BEN_REGRESSION")
 	assert.Contains(t, fail.all(), `"exit_code": 4`)
 	assert.Contains(t, fail.all(), `candidate \"c\"`)
@@ -93,7 +93,7 @@ func TestRunFailOn_MultipleExpressions(t *testing.T) {
 
 	// Second expression trips.
 	bad := gateRun(t, ben, dir, "aaaaaaaaaa", "--fail-on", "output_size<5", "--fail-on", "exit_code!=0", "--fail-on", "output_size>=10")
-	assert.Equal(t, 1, bad.code)
+	assert.Equal(t, 4, bad.code)
 	assert.Contains(t, bad.all(), "BEN_REGRESSION")
 	assert.Contains(t, bad.all(), "output_size>=10")
 }
@@ -108,7 +108,7 @@ func TestRunFailOn_BaselineRelative(t *testing.T) {
 
 	// 10 -> 7 is -3: beyond slack 2.
 	bad := gateRun(t, ben, dir, "aaaaaaa", "--baseline", base, "--fail-on", "output_size:-2")
-	assert.Equal(t, 1, bad.code)
+	assert.Equal(t, 4, bad.code)
 	assert.Contains(t, bad.all(), "BEN_REGRESSION")
 	assert.Contains(t, bad.all(), `candidate \"c\"`)
 
@@ -122,7 +122,7 @@ func TestRunFailOn_AbsoluteAndRelativeMixed(t *testing.T) {
 	base := runIDOf(t, gateRun(t, ben, dir, "aaaaaaaaaa"))
 	r := gateRun(t, ben, dir, "aaaaaaaaaa", "--baseline", base,
 		"--fail-on", "output_size:-1", "--fail-on", "output_size<11")
-	assert.Equal(t, 1, r.code, "absolute rule trips though relative passes")
+	assert.Equal(t, 4, r.code, "absolute rule trips though relative passes")
 	assert.Contains(t, r.all(), "output_size<11")
 }
 
@@ -139,7 +139,7 @@ func TestRunFailOn_UsageErrors(t *testing.T) {
 		"sign vs direction":      {"--baseline", "x", "--fail-on", "output_size:+1"},
 	} {
 		r := gateRun(t, ben, dir, "a", args...)
-		assert.NotEqual(t, 0, r.code, name)
+		assert.Equal(t, 2, r.code, name)
 		assert.Contains(t, r.all(), `"exit_code": 2`, "%s: %s", name, r.all())
 	}
 	assert.Equal(t, 0, listedRuns(t, ben, dir), "usage errors run nothing")
@@ -148,7 +148,7 @@ func TestRunFailOn_UsageErrors(t *testing.T) {
 func TestRunFailOn_MissingBaselineIsNoRun(t *testing.T) {
 	ben, dir := buildBen(t), t.TempDir()
 	r := gateRun(t, ben, dir, "a", "--baseline", "nope", "--fail-on", "output_size:-1")
-	assert.NotEqual(t, 0, r.code)
+	assert.Equal(t, 3, r.code)
 	assert.Contains(t, r.all(), "BEN_NO_RUN")
 	assert.Equal(t, 0, listedRuns(t, ben, dir), "fails before running")
 }
@@ -156,7 +156,7 @@ func TestRunFailOn_MissingBaselineIsNoRun(t *testing.T) {
 func TestRunFailOn_PersistedWhenGateFails(t *testing.T) {
 	ben, dir := buildBen(t), t.TempDir()
 	r := gateRun(t, ben, dir, "aaaaaaaaaa", "--fail-on", "output_size<20")
-	require.Equal(t, 1, r.code)
+	require.Equal(t, 4, r.code)
 	assert.Equal(t, 1, listedRuns(t, ben, dir), "failing run keeps its record")
 	// The report reached stdout before the gate decided.
 	assert.NotEmpty(t, runIDOf(t, r))
@@ -178,7 +178,7 @@ func TestRunFailOn_DryRunValidatesWithoutEvaluating(t *testing.T) {
 	} {
 		args := append([]string{"run", "--dry-run", "--task", "t", "--candidates", "c=cli=true", "--metric", "exit_code"}, bad...)
 		r := runBen(t, ben, dir, args...)
-		assert.NotEqual(t, 0, r.code, "%v", bad)
+		assert.Equal(t, 2, r.code, "%v", bad)
 	}
 }
 
@@ -196,7 +196,7 @@ func TestCompare_BaselineFlagEquivalentToPositional(t *testing.T) {
 	// Gate semantics carry over: 10 -> 5 regresses with slack 2.
 	g := runBen(t, ben, dir, "compare", "--baseline", a, b, "--fail-on-regression",
 		"--threshold", "output_size=2", "--format", "json")
-	assert.Equal(t, 1, g.code)
+	assert.Equal(t, 4, g.code)
 	assert.Contains(t, g.all(), "BEN_REGRESSION")
 }
 

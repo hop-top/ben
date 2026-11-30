@@ -88,7 +88,7 @@ func TestCompareCommand_Table(t *testing.T) {
 	assert.Contains(t, s, "fast")
 }
 
-func TestCompareCommand_MissingRunID_ExitsOne(t *testing.T) {
+func TestCompareCommand_MissingRunID_ExitsNotFound(t *testing.T) {
 	ben := buildBen(t)
 	dataDir := t.TempDir()
 
@@ -101,5 +101,5 @@ func TestCompareCommand_MissingRunID_ExitsOne(t *testing.T) {
 	require.Error(t, err)
 	var exitErr *exec.ExitError
 	require.ErrorAs(t, err, &exitErr)
-	assert.Equal(t, 1, exitErr.ExitCode())
+	assert.Equal(t, 3, exitErr.ExitCode(), "BEN_NO_RUN: NOT_FOUND family")
 }

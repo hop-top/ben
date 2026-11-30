@@ -68,8 +68,14 @@ Ben-specific codes (defined in `internal/clierr`):
   the quoted form. Exit 2 (USAGE).
 
 Generic codes (`NOT_FOUND`, `USAGE`, etc.) come straight from kit.
-Disambiguate on `error.code`; shell scripts can still grep
-`exit_code: 3` for the NOT_FOUND family.
+Disambiguate on `error.code`.
+
+Process exit status equals the envelope `exit_code` for every structured
+error, with or without `--format json` (`main` maps it via
+`AsCLIError()`): scripts branch on `$?` (3 NOT_FOUND, 4 CONFLICT/
+BEN_REGRESSION, 2 USAGE). Unstructured errors exit 1, including cobra
+flag/arg errors (unknown flag, wrong arg count): kit does not classify
+them as USAGE.
 
 ### Progress events (§6.5)
 

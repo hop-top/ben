@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -129,8 +130,22 @@ func main() {
 	annotateUnannotatedLeaves(root.Cmd)
 
 	if err := root.Execute(context.Background()); err != nil {
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
+}
+
+// exitCode maps an Execute error to the process exit status. Structured
+// errors (anything exposing AsCLIError, e.g. *output.Error from clierr)
+// exit with their envelope's exit_code so $? matches the JSON envelope;
+// unstructured errors and non-positive codes exit 1.
+func exitCode(err error) int {
+	var ce interface{ AsCLIError() *output.Error }
+	if errors.As(err, &ce) {
+		if out := ce.AsCLIError(); out != nil && out.ExitCode > 0 {
+			return out.ExitCode
+		}
+	}
+	return 1
 }
 
 // annotateUnannotatedLeaves walks the command tree and stamps any leaf

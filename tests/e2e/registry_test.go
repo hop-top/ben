@@ -97,7 +97,7 @@ func TestRegistryPull_HappyPath(t *testing.T) {
 	assert.True(t, strings.Contains(s, "pull-e2e-suite") || strings.Contains(s, "count=1"))
 }
 
-func TestRegistryPush_NoConfig_ExitsOne(t *testing.T) {
+func TestRegistryPush_NoConfig_ExitsUsage(t *testing.T) {
 	ben := buildBen(t)
 	dataDir := t.TempDir()
 
@@ -115,5 +115,5 @@ func TestRegistryPush_NoConfig_ExitsOne(t *testing.T) {
 	require.Error(t, err)
 	var exitErr *exec.ExitError
 	require.ErrorAs(t, err, &exitErr)
-	assert.Equal(t, 1, exitErr.ExitCode())
+	assert.Equal(t, 2, exitErr.ExitCode(), "missing registry.url is a USAGE error")
 }
