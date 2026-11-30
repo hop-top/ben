@@ -1,0 +1,9 @@
+[
+  {
+    "id": 7,
+    "prompt": "p",
+    "expected_output": "e",
+    "files": ["fixtures/a.txt"],
+    "assertions": [{ "id": "7.1", "description": "d" }]
+  }
+]

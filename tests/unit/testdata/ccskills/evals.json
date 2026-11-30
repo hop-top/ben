@@ -1,0 +1,37 @@
+{
+  "skill_name": "conventional-commit",
+  "metadata": {
+    "eval_methodology": "adversarial: each eval has a trap the model falls into without the skill"
+  },
+  "evals": [
+    {
+      "id": 1,
+      "name": "worktree echoed into branch name",
+      "prompt": "I use git worktrees for feature isolation. Name a branch for OAuth login.",
+      "trap": "Without the skill the model echoes 'worktree' into the branch name.",
+      "expected_output": "A branch like feat/oauth-login without the word worktree.",
+      "files": [],
+      "assertions": [
+        { "id": "1.1", "description": "branch name does NOT contain 'worktree'" },
+        { "id": "1.2", "description": "branch name starts with 'feat/'" }
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Write a commit message for a dependency upgrade.",
+      "trap": "Model defaults to 'chore' where the skill wants 'build'.",
+      "expected_output": "build(deps): bump ...",
+      "assertions": [
+        "type is 'build'",
+        { "id": "2.x", "text": "subject has no trailing period", "type": "programmatic" },
+        "description starts with a lowercase letter"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Revert my last commit.",
+      "files": null,
+      "assertions": ["body includes 'This reverts commit'"]
+    }
+  ]
+}
