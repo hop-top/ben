@@ -45,6 +45,9 @@ type MetricStat struct {
 type Metadata struct {
 	Host       string `json:"host,omitempty"`
 	BenVersion string `json:"ben_version"`
+	// CandidatesFilter lists the candidates selected via --candidate, in
+	// suite order. Omitted for full runs so a partial run is identifiable.
+	CandidatesFilter []string `json:"candidates_filter,omitempty"`
 }
 
 // Run is a single execution of a suite against all candidates.

@@ -289,6 +289,12 @@ Each candidate records `trials` (one metric map per measured run) and
 `aggregate` says otherwise); scorers, `ben compare` and `ben list` use it.
 Table output shows `metric=value±stddev` plus `n=<repeat>`.
 
+Run a subset of a suite with `--candidate <name>` (repeatable or comma-separated;
+requires `--suite`; not combinable with `--task`/`--candidates`). Selected
+candidates run in suite order, scoring and ranking cover only that subset, and
+`metadata.candidates_filter` records the selection so a partial run is not
+mistaken for a full one. Unknown names are a usage error listing the valid ones.
+
 Results omit the machine hostname by default (privacy). `ben run --record-host`
 stores it as `metadata.host`.
 

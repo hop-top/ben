@@ -65,6 +65,10 @@ ben run --task "echo hello" \
         --metric latency_ms \
         --scorer single:latency_ms
 
+# run only some of a suite's candidates (repeatable / comma-separated)
+ben run --suite suites/gsm8k.yaml --candidate xray,grep
+# result records metadata.candidates_filter; ranking covers the subset only
+
 # pass input key=value to template
 ben run --suite suites/gsm8k.yaml \
         --input dataset=suites/testdata/gsm8k-sample.yaml
