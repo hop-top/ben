@@ -89,3 +89,10 @@ asserts:
     (static check: grep for sentinel string in source)
 note: this test is itself hermetic; it is a meta-test validating hermeticity invariant
 ```
+
+nested-run note: AC1/AC2 are asserted by the story test in two modes. Default
+(inside `go test ./...`): every package's tests compile and link
+(`go test -run '^$' ./...`); the enclosing run is the full-suite check. Set
+`BEN_STORY_0404_FULL=1` to also run the full nested `go test ./...` (this story
+excluded to avoid recursion). Nested commands are bounded by the outer test
+deadline, not a fixed timeout.
