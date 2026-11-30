@@ -42,7 +42,10 @@ const (
 	// 1.3 → 1.4: additive — `ben compare --strict-candidates` flag;
 	// compare output gains filters_differ / dropped_candidates (omitted
 	// when empty); BEN_NO_COMMON_CANDIDATES error code.
-	schemaVersion = "1.4"
+	//
+	// 1.4 → 1.5: additive — `ben run --order rank|suite` flag; results
+	// default to rank order as before.
+	schemaVersion = "1.5"
 )
 
 // commandGroups maps a top-level command name to its kit group ID.

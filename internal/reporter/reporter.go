@@ -20,16 +20,27 @@ type Reporter interface {
 	Report(w io.Writer, r *run.Run) error
 }
 
+// Options tunes a Reporter. The zero value is the default behavior.
+type Options struct {
+	// KeepOrder renders candidates in the order of Run.Candidates instead
+	// of re-sorting by rank (table only; json/yaml always keep the slice
+	// order).
+	KeepOrder bool
+}
+
 // New returns a Reporter for the given format string.
 // Valid values: "json", "yaml", "table".
-func New(format string) (Reporter, error) {
+func New(format string) (Reporter, error) { return NewWithOptions(format, Options{}) }
+
+// NewWithOptions is New with Options.
+func NewWithOptions(format string, opt Options) (Reporter, error) {
 	switch format {
 	case "json":
 		return &jsonReporter{}, nil
 	case "yaml":
 		return &yamlReporter{}, nil
 	case "table":
-		return &tableReporter{}, nil
+		return &tableReporter{keepOrder: opt.KeepOrder}, nil
 	default:
 		return nil, fmt.Errorf("reporter: unknown format %q (valid: json, yaml, table)", format)
 	}

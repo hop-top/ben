@@ -40,6 +40,7 @@ func runCmd(v *viper.Viper) *cobra.Command {
 		repeat     int
 		warmup     int
 		aggregate  string
+		order      string
 		recordHost bool
 	)
 
@@ -66,6 +67,9 @@ to identify duplicates.`,
 			if cmd.Flags().Changed("warmup") {
 				rf.warmup = &warmup
 			}
+			if err := validateOrder(order); err != nil {
+				return err
+			}
 			sel := candidateSelection{names: selected, set: cmd.Flags().Changed("candidate")}
 			if err := sel.validateFlags(suitePath, taskDesc, candidates); err != nil {
 				return err
@@ -73,7 +77,7 @@ to identify duplicates.`,
 			if cli.IsDryRun(cmd) {
 				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr, sel)
 			}
-			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel)
+			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel, order)
 		},
 	}
 
@@ -87,10 +91,43 @@ to identify duplicates.`,
 	f.IntVar(&repeat, "repeat", 1, "Execute each candidate N times; metrics report the aggregate (mean by default), metric_stats the spread")
 	f.IntVar(&warmup, "warmup", 0, "Discarded warmup runs per candidate (overrides suite warmup)")
 	f.StringVar(&aggregate, "aggregate", "", "Value kept per metric across repeats: mean (default), median, p95")
+	f.StringVar(&order, "order", orderRank, "Result order in the report and JSON results: rank (default, best first) or suite (suite-file candidate order; --candidates flag order inline)")
 	f.BoolVar(&recordHost, "record-host", false, "Record the machine hostname in result metadata (default: omitted)")
 	f.StringToStringVar(&inputKV, "input", nil, "Input key=value pairs passed to candidates")
 
 	return cmd
+}
+
+// Result orderings for --order.
+const (
+	orderRank  = "rank"
+	orderSuite = "suite"
+)
+
+// validateOrder rejects unknown --order values.
+func validateOrder(order string) error {
+	switch order {
+	case orderRank, orderSuite:
+		return nil
+	}
+	return output.UsageError(fmt.Sprintf("--order must be %s or %s, got %q", orderRank, orderSuite, order))
+}
+
+// inSuiteOrder reorders results (ranked, best first) to follow names.
+// Rank, score and the winner are untouched.
+func inSuiteOrder(results []run.CandidateResult, names []string) []run.CandidateResult {
+	out := make([]run.CandidateResult, 0, len(results))
+	used := make([]bool, len(results))
+	for _, n := range names {
+		for i, r := range results {
+			if !used[i] && r.Name == n {
+				used[i] = true
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // candidateSelection is the parsed --candidate flag. set distinguishes
@@ -215,6 +252,7 @@ func runBenchmark(
 	rf repeatFlags,
 	recordHost bool,
 	sel candidateSelection,
+	order string,
 ) error {
 	if rf.repeat != nil && *rf.repeat < 1 {
 		return output.UsageError("--repeat must be >= 1")
@@ -392,6 +430,14 @@ func runBenchmark(
 		candidates2[i] = cr
 	}
 
+	if order == orderSuite {
+		suiteNames := make([]string, len(s.Candidates))
+		for i, c := range s.Candidates {
+			suiteNames[i] = c.Name
+		}
+		candidates2 = inSuiteOrder(candidates2, suiteNames)
+	}
+
 	var winner *string
 	if s.Scorer.Strategy != "raw" && len(scored) > 0 {
 		for _, sr := range scored {
@@ -458,7 +504,7 @@ func runBenchmark(
 		}
 	}
 
-	rep, err := reporter.New(format)
+	rep, err := reporter.NewWithOptions(format, reporter.Options{KeepOrder: order == orderSuite})
 	if err != nil {
 		return fmt.Errorf("reporter: %w", err)
 	}
