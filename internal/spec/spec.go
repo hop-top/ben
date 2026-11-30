@@ -4,6 +4,7 @@ package spec
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -15,6 +16,9 @@ import (
 
 // Spec is a ben suite specification.
 type Spec struct {
+	// Kind selects the suite flavour: "" or "benchmark" (default) or
+	// "skill-eval". See EffectiveKind.
+	Kind        string         `yaml:"kind"`
 	Name        string         `yaml:"name"`
 	Description string         `yaml:"description"`
 	Version     int            `yaml:"version"`
@@ -30,6 +34,10 @@ type Spec struct {
 	Repeat    int    `yaml:"repeat"`
 	Warmup    int    `yaml:"warmup"`
 	Aggregate string `yaml:"aggregate"`
+
+	// Skill-eval kind only: the skill under test and its adversarial cases.
+	Skill *Skill     `yaml:"skill"`
+	Evals []EvalCase `yaml:"evals"`
 }
 
 // Task describes the benchmark prompt and its inputs.
@@ -100,6 +108,9 @@ func Load(path string) (*Spec, error) {
 		}
 		return nil, fmt.Errorf("spec: parse %s: %w", path, err)
 	}
+	if err := s.resolveSkill(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("spec: %w", err)
+	}
 	if err := validate(&s); err != nil {
 		return nil, fmt.Errorf("spec: %w", err)
 	}
@@ -128,6 +139,9 @@ func yamlErrLine(err error, data []byte) (int, string) {
 }
 
 func validate(s *Spec) error {
+	if err := s.validateKind(); err != nil {
+		return err
+	}
 	if s.Name == "" {
 		return fmt.Errorf("missing required field: name")
 	}
