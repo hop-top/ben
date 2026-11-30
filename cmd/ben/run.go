@@ -101,7 +101,7 @@ to identify duplicates.`,
 	f.IntVar(&warmup, "warmup", 0, "Discarded warmup runs per candidate (overrides suite warmup)")
 	f.StringVar(&aggregate, "aggregate", "", "Value kept per metric across repeats: mean (default), median, p95")
 	f.StringVar(&order, "order", orderRank, "Result order in the report and JSON results: rank (default, best first) or suite (suite-file candidate order; --candidates flag order inline)")
-	f.StringVar(&evalsDir, "evals-dir", "", "Directory to write EVALUATIONS.md into (kind: skill-eval suites only; created if missing)")
+	f.StringVar(&evalsDir, "evals-dir", "", "Directory to write EVALUATIONS.md and evals.lock.json into (kind: skill-eval suites only; created if missing)")
 	f.BoolVar(&recordHost, "record-host", false, "Record the machine hostname in result metadata (default: omitted)")
 	f.StringArrayVar(&failOn, "fail-on", nil, "Regression gate, repeatable: metric<op>value (op < <= > >= == !=, fails when true) or metric:slack (worse than --baseline by more than slack); exit 4 BEN_REGRESSION")
 	f.StringVar(&baseline, "baseline", "", "Baseline run id for metric:slack --fail-on expressions")
