@@ -195,3 +195,23 @@ func TestValueAttrsAndCommitFlow(t *testing.T) {
 	assert.NotContains(t, args, "--value-attrs")
 	assert.NotContains(t, args, "--ibr-commit")
 }
+
+func TestMaxLLMCallsFlowsToHarness(t *testing.T) {
+	opts, err := requestOptions(&adapterRequest{Candidate: candidate{Cmd: "--max-llm-calls 30"}})
+	require.NoError(t, err)
+	assert.Equal(t, 30, opts.MaxLLMCalls)
+
+	opts, err = requestOptions(&adapterRequest{Input: map[string]any{"max_llm_calls": "12"}})
+	require.NoError(t, err)
+	assert.Equal(t, 12, opts.MaxLLMCalls)
+
+	_, err = requestOptions(&adapterRequest{Candidate: candidate{Cmd: "--max-llm-calls 0"}})
+	require.Error(t, err)
+
+	args := harnessArgs(benchmarkOptions{RunClass: "cold", Repo: "o/r", Kind: "issues", Pages: 1, Repeat: 1, MaxLLMCalls: 30}, "/o", "", "")
+	assert.Contains(t, args, "--max-llm-calls")
+	assert.Contains(t, args, "30")
+
+	args = harnessArgs(benchmarkOptions{RunClass: "cold", Repo: "o/r", Kind: "issues", Pages: 1, Repeat: 1}, "/o", "", "")
+	assert.NotContains(t, args, "--max-llm-calls")
+}

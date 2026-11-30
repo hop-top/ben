@@ -24,11 +24,26 @@ export interface RunStats {
   map_reused: number;
   /** ibr >= f293fbc; [] when absent */
   map_skipped: { step: number; reason: string }[];
+  /** ibr >= d239a5a; null when ibr reports no plan stats */
+  plan: PlanStats | null;
+}
+
+export interface PlanStats {
+  cached: boolean;
+  calls: number;
+  tokens: { prompt: number; completion: number; total: number };
 }
 
 export interface IbrMetrics extends BenchmarkMetrics {
   /** repeat-n only */
   runs?: number;
+  /** task-parse LLM call share (ibr stats `plan`); omitted when ibr reports none */
+  plan_calls?: number;
+  plan_tokens?: number;
+  /** invocations whose task plan came from ibr's plan cache */
+  plan_cache_hits?: number;
+  /** plan calls + extract LLM calls (cache.misses) */
+  llm_calls?: number;
   token_total_per_run?: number;
   token_total_per_item?: number;
 }
@@ -71,6 +86,7 @@ export interface IbrConfig {
   /** ibr --value-attrs: keep datetime/value/data-* in the DOM view */
   value_attrs: boolean;
   dom_mode: "dom";
+  browser_launch_timeout_ms: number;
 }
 
 export interface BenchmarkInput {
@@ -108,6 +124,23 @@ function num(value: unknown, name: string): number {
     throw new Error(`ibr stats missing numeric ${name}`);
   }
   return value;
+}
+
+function parsePlan(value: unknown): PlanStats | null {
+  if (value === undefined) return null;
+  const plan = value as Record<string, any> | null;
+  if (!plan || typeof plan.cached !== "boolean" || !plan.tokens) {
+    throw new Error("ibr stats plan needs boolean cached, numeric calls and tokens");
+  }
+  return {
+    cached: plan.cached,
+    calls: num(plan.calls, "plan.calls"),
+    tokens: {
+      prompt: num(plan.tokens.prompt, "plan.tokens.prompt"),
+      completion: num(plan.tokens.completion, "plan.tokens.completion"),
+      total: num(plan.tokens.total, "plan.tokens.total"),
+    },
+  };
 }
 
 function parseSkips(value: unknown): { step: number; reason: string }[] {
@@ -153,6 +186,7 @@ export function parseStats(raw: string): RunStats {
     map_created: num(doc.map_created, "map_created"),
     map_reused: num(doc.map_reused, "map_reused"),
     map_skipped: parseSkips(doc.map_skipped),
+    plan: parsePlan(doc.plan),
   };
 }
 
@@ -196,9 +230,18 @@ export function normalizeItems(extracts: unknown): GithubIssueItem[] {
   return dedupeItems(items);
 }
 
-const spent = { misses: 0 };
+/** LLM calls spent so far in this harness run, from ibr stats (plan.calls + cache.misses) */
+const spent = { llmCalls: 0 };
+
+/** worst case per ibr invocation: one plan call + one extract call */
+const MAX_CALLS_PER_INVOCATION = 2;
+
+function llmCallsOf(stats: RunStats): number {
+  return (stats.plan?.calls ?? 0) + stats.cache.misses;
+}
 
 interface PassResult {
+  planCachedCount: number;
   items: GithubIssueItem[];
   stats: RunStats;
   latencyMs: number;
@@ -211,7 +254,10 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     map_created: 0,
     map_reused: 0,
     map_skipped: [],
+    plan: { cached: true, calls: 0, tokens: { prompt: 0, completion: 0, total: 0 } },
   };
+  let planSeen = 0;
+  let planCachedCount = 0;
   const rawExtracts: unknown[] = [];
   const started = performance.now();
 
@@ -219,8 +265,8 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     const url = pathToFileURL(path.join(input.fixturesDir, `page-${page}.html`)).href;
     const statsPath = path.join(input.workDir, `${tag}-page-${page}.stats.json`);
     const outPath = path.join(input.workDir, `${tag}-page-${page}.extract.json`);
-    if (input.maxMisses !== undefined && spent.misses >= input.maxMisses) {
-      throw new Error(`LLM call cap reached (${spent.misses} cache misses, cap ${input.maxMisses})`);
+    if (input.maxLlmCalls !== undefined && spent.llmCalls + MAX_CALLS_PER_INVOCATION > input.maxLlmCalls) {
+      throw new Error(`LLM call cap reached (${spent.llmCalls} LLM calls, cap ${input.maxLlmCalls})`);
     }
     const args = ["--mode", "dom", "-q", ...(input.valueAttrs ? ["--value-attrs"] : []), "--stats-json", statsPath, "-o", outPath, buildPrompt(url)];
     try {
@@ -228,7 +274,12 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
         cwd: input.workDir,
         timeout: input.timeoutMs ?? 240_000,
         killSignal: "SIGKILL",
-        env: { ...process.env, ...input.env, CACHE_DIR: cacheDir },
+        env: {
+          ...process.env,
+          ...input.env,
+          CACHE_DIR: cacheDir,
+          BROWSER_LAUNCH_TIMEOUT_MS: String(input.launchTimeoutMs ?? 60_000),
+        },
         maxBuffer: 64 * 1024 * 1024,
       });
     } catch (error) {
@@ -244,7 +295,15 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     total.tokenUsage.total += stats.tokenUsage.total;
     total.cache.hits += stats.cache.hits;
     total.cache.misses += stats.cache.misses;
-    spent.misses += stats.cache.misses;
+    spent.llmCalls += llmCallsOf(stats);
+    if (stats.plan) {
+      planSeen += 1;
+      if (stats.plan.cached) planCachedCount += 1;
+      total.plan!.calls += stats.plan.calls;
+      total.plan!.tokens.prompt += stats.plan.tokens.prompt;
+      total.plan!.tokens.completion += stats.plan.tokens.completion;
+      total.plan!.tokens.total += stats.plan.tokens.total;
+    }
     total.cache.created += stats.cache.created;
     total.map_created += stats.map_created;
     total.map_reused += stats.map_reused;
@@ -252,9 +311,15 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     rawExtracts.push(JSON.parse(await fs.readFile(outPath, "utf8")));
   }
 
+  if (planSeen === 0) {
+    total.plan = null;
+  } else {
+    total.plan!.cached = planCachedCount === planSeen;
+  }
   return {
     items: normalizeItems(rawExtracts),
     stats: total,
+    planCachedCount,
     latencyMs: Math.round(performance.now() - started),
   };
 }
@@ -294,7 +359,7 @@ export async function runBenchmark(input: BenchmarkInput): Promise<IbrBenchmarkR
     }
   }
 
-  spent.misses = 0;
+  spent.llmCalls = 0;
   await fs.mkdir(input.workDir, { recursive: true });
   const cacheDir = path.join(input.workDir, "cache");
   await fs.rm(cacheDir, { recursive: true, force: true });
@@ -337,6 +402,12 @@ export async function runBenchmark(input: BenchmarkInput): Promise<IbrBenchmarkR
     map_reused: sum((p) => p.stats.map_reused),
     cache_hit_rate: hitRate(hits, misses),
   };
+  if (measured.every((p) => p.stats.plan !== null)) {
+    metrics.plan_calls = sum((p) => p.stats.plan!.calls);
+    metrics.plan_tokens = sum((p) => p.stats.plan!.tokens.total);
+    metrics.plan_cache_hits = sum((p) => p.planCachedCount);
+    metrics.llm_calls = sum((p) => llmCallsOf(p.stats));
+  }
   if (input.runClass === "repeat-n") {
     metrics.runs = measured.length;
     metrics.token_total_per_run = tokenTotal / measured.length;
@@ -364,6 +435,7 @@ export async function runBenchmark(input: BenchmarkInput): Promise<IbrBenchmarkR
       model: input.env.AI_MODEL ?? process.env.AI_MODEL ?? "default",
       value_attrs: input.valueAttrs === true,
       dom_mode: "dom",
+      browser_launch_timeout_ms: input.launchTimeoutMs ?? 60_000,
     },
     generated_at: new Date().toISOString(),
   };

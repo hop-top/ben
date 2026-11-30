@@ -75,7 +75,7 @@ test("normalizeItems keeps incomplete rows so schema_match_rate drops", () => {
   assert.equal(items[0].author, "");
 });
 
-async function harness(runClass: "cold" | "warm" | "repeat-n", repeat = 3) {
+async function harness(runClass: "cold" | "warm" | "repeat-n", repeat = 3, extraEnv: Record<string, string> = {}) {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
   const expected = path.join(fixturesDir, "expected-items.json");
   const result = await runBenchmark({
@@ -87,7 +87,7 @@ async function harness(runClass: "cold" | "warm" | "repeat-n", repeat = 3) {
     ibrBin: fakeIbr,
     fixturesDir,
     workDir: work,
-    env: { FAKE_IBR_ITEMS: expected },
+    env: { FAKE_IBR_ITEMS: expected, ...extraEnv },
   });
   return { result, work };
 }
@@ -164,7 +164,7 @@ test("valueAttrs passes --value-attrs to ibr and is recorded in config", async (
     env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json"), FAKE_IBR_ARGS_LOG: log, AI_PROVIDER: "anthropic", AI_MODEL: "m1" },
   };
   const on = await runBenchmark({ ...base, workDir: path.join(work, "on"), valueAttrs: true });
-  assert.deepEqual(on.config, { ibr_commit: "93cadd2", provider: "anthropic", model: "m1", value_attrs: true, dom_mode: "dom" });
+  assert.deepEqual(on.config, { ibr_commit: "93cadd2", provider: "anthropic", model: "m1", value_attrs: true, dom_mode: "dom", browser_launch_timeout_ms: 60000 });
   const off = await runBenchmark({ ...base, workDir: path.join(work, "off") });
   assert.equal(off.config.value_attrs, false);
   const lines = (await fs.readFile(log, "utf8")).trim().split("\n").map((l) => JSON.parse(l));
@@ -221,24 +221,75 @@ test("a hung ibr invocation is killed after timeoutMs", async () => {
   );
 });
 
-test("maxMisses aborts before exceeding the LLM call cap", async () => {
-  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
-  await assert.rejects(
-    runBenchmark({
-      runClass: "cold", repeat: 1, pages: 3, repo: "r", kind: "issues",
-      ibrBin: fakeIbr, fixturesDir, workDir: work, maxMisses: 2,
-      env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json") },
-    }),
-    /call cap/,
+test("parseStats reads plan stats; absent plan is null", () => {
+  const base = { schemaVersion: 1, ...stats() };
+  assert.equal(parseStats(JSON.stringify(base)).plan, null);
+  const withPlan = parseStats(
+    JSON.stringify({ ...base, plan: { cached: false, calls: 1, tokens: { prompt: 1000, completion: 210, total: 1210 } } }),
   );
+  assert.deepEqual(withPlan.plan, { cached: false, calls: 1, tokens: { prompt: 1000, completion: 210, total: 1210 } });
+  assert.throws(() => parseStats(JSON.stringify({ ...base, plan: { cached: "no" } })), /plan/);
 });
 
-test("maxMisses at the exact total does not abort", async () => {
+test("plan metrics: cold pays plan tokens, warm hits the plan cache", async () => {
+  const cold = (await harness("cold")).result;
+  assert.equal(cold.metrics.plan_calls, 3);
+  assert.equal(cold.metrics.plan_tokens, 3 * 1210);
+  assert.equal(cold.metrics.plan_cache_hits, 0);
+  assert.equal(cold.metrics.llm_calls, 3 + 3); // plan + extract miss per page
+
+  const warm = (await harness("warm")).result;
+  assert.equal(warm.metrics.plan_calls, 0);
+  assert.equal(warm.metrics.plan_tokens, 0);
+  assert.equal(warm.metrics.plan_cache_hits, 3);
+  assert.equal(warm.metrics.llm_calls, 0);
+  assert.equal(warm.metrics.token_total, 0);
+});
+
+test("plan metrics are omitted when ibr reports no plan stats", async () => {
+  const { result } = await harness("cold", 1, { FAKE_IBR_OMIT_PLAN: "1" });
+  assert.equal(result.metrics.plan_tokens, undefined);
+  assert.equal(result.metrics.llm_calls, undefined);
+});
+
+test("launch timeout is passed to ibr and recorded in config", async () => {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
-  const r = await runBenchmark({
-    runClass: "cold", repeat: 1, pages: 3, repo: "r", kind: "issues",
-    ibrBin: fakeIbr, fixturesDir, workDir: work, maxMisses: 3,
-    env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json") },
+  const log = path.join(work, "args.log");
+  const result = await runBenchmark({
+    runClass: "cold", repeat: 1, pages: 1, repo: "r", kind: "issues",
+    ibrBin: fakeIbr, fixturesDir, workDir: path.join(work, "w"), launchTimeoutMs: 45000,
+    env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json"), FAKE_IBR_ARGS_LOG: log },
   });
-  assert.equal(r.metrics.items_count, 9);
+  assert.equal(result.config.browser_launch_timeout_ms, 45000);
+  const rec = JSON.parse((await fs.readFile(log, "utf8")).trim().split("\n")[0]);
+  assert.equal(rec.launchTimeout, "45000");
+});
+
+test("launch timeout defaults to 60000", async () => {
+  const { result } = await harness("cold");
+  assert.equal(result.config.browser_launch_timeout_ms, 60000);
+});
+
+const capInput = (work: string, maxLlmCalls: number, extra: Record<string, string> = {}) => ({
+  runClass: "cold" as const, repeat: 1, pages: 3, repo: "r", kind: "issues" as const,
+  ibrBin: fakeIbr, fixturesDir, workDir: work, maxLlmCalls,
+  env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json"), ...extra },
+});
+
+test("maxLlmCalls counts plan + extract calls and aborts before exceeding the cap", async () => {
+  // each cold page costs 2 calls (plan + extract); cap 5 stops before page 3 (4 spent, worst case +2)
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  await assert.rejects(runBenchmark(capInput(work, 5)), /call cap reached \(4 LLM calls, cap 5\)/);
+});
+
+test("maxLlmCalls at the exact worst case does not abort", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const r = await runBenchmark(capInput(work, 6));
+  assert.equal(r.metrics.llm_calls, 6);
+});
+
+test("maxLlmCalls does not charge fully cached passes", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const r = await runBenchmark({ ...capInput(work, 8), runClass: "repeat-n", repeat: 4 });
+  assert.equal(r.metrics.llm_calls, 6);
 });
