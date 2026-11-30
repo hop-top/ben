@@ -276,7 +276,20 @@ candidates:
     cmd: mytool parse
     prepare: "rm -rf .cache"       # sh -c before EVERY run (warmups too), untimed
     input_file: fixtures/in.json   # piped to stdin; {{input.*}} expanded
+    env:                           # set on the child (and prepare); no wrapper process
+      MYTOOL_CACHE: "off"
+      TOKEN: "{{input.token}}"     # values expanded like cmd; keys are literal
+    clear_env: false               # true: child env is ONLY `env` (nothing inherited)
 ```
+
+`env` overlays ben's own environment (candidate wins on conflict). With
+`clear_env: true` the child gets exactly the `env` entries: PATH, HOME etc. are
+not added, so list what the tool needs. The command is still looked up on ben's
+PATH (not the candidate's), so a missing command errors clearly; use an absolute
+`cmd` if needed. Keys must be non-empty with no `=` or NUL. `env` applies to
+`cli` and binary-plugin candidates; `eva`/`llm` reject it. Env values are never
+written to run results (they can hold secrets), but anything the child prints is
+captured as usual.
 
 Flags `--repeat`, `--warmup`, `--aggregate` override the suite values. Candidates
 run sequentially (never concurrently), each finishing all its runs before the
