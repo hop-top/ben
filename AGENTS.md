@@ -54,6 +54,13 @@ Ben-specific codes (defined in `internal/clierr`):
 
 - `BEN_NO_RUN` — run id not in local store. Exit 3 (NOT_FOUND).
 - `BEN_NO_SUITE` — suite name not registered. Exit 3 (NOT_FOUND).
+- `BEN_REGRESSION` — `ben compare --fail-on-regression` gate failed.
+  Exit 4 (CONFLICT).
+- `BEN_NO_COMMON_CANDIDATES` — `ben compare` on two runs sharing no
+  candidate name. Exit 2 (USAGE).
+- `BEN_YAML_UNQUOTED_COLON` — suite YAML has an unquoted value
+  containing `: ` (e.g. `cmd: echo foo: bar`); `suggested_fix` shows
+  the quoted form. Exit 2 (USAGE).
 
 Generic codes (`NOT_FOUND`, `USAGE`, etc.) come straight from kit.
 Disambiguate on `error.code`; shell scripts can still grep
