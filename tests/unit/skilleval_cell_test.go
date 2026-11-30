@@ -96,12 +96,14 @@ func TestSkillEvalRunner_ScoresCellAsAccuracy(t *testing.T) {
 	assert.Equal(t, []string{"pass", "na", "skip"}, verdicts(1))
 	assert.Equal(t, "missing bb", cell.Cases[0].Assertions[1].Reason)
 
-	// accuracy: 2 passed of 4 scored (na excluded, skip counted).
+	// accuracy: 2 passed of 3 scored (na and skip excluded).
 	p, tot := cell.Totals()
 	assert.Equal(t, 2, p)
-	assert.Equal(t, 4, tot)
+	assert.Equal(t, 3, tot)
+	assert.Equal(t, 1, cell.Skipped())
 	pm := res.Metadata["plugin_metrics"].(map[string]float64)
-	assert.InDelta(t, 0.5, pm["accuracy"], 1e-9)
+	assert.InDelta(t, 2.0/3.0, pm["accuracy"], 1e-9)
+	assert.Equal(t, 1.0, pm["assertions_skipped"])
 	assert.Equal(t, 20, res.Metadata["input_tokens"], "tokens summed across cases")
 	assert.Equal(t, "claude-haiku", res.Metadata["model"])
 
@@ -133,7 +135,31 @@ func TestSkillEvalRunner_EvaFailureIsInfraError(t *testing.T) {
 	assert.NotNil(t, res, "partial result still returned")
 }
 
-func TestSkillEvalRunner_NoScoredAssertionsAccuracyZero(t *testing.T) {
-	c := &skilleval.Cell{Cases: []skilleval.CaseResult{{Assertions: []skilleval.AssertionResult{{Verdict: "na"}}}}}
-	assert.Equal(t, 0.0, c.Accuracy())
+func TestSkillEvalRunner_NoScoredAssertionsAccuracyUndefined(t *testing.T) {
+	c := &skilleval.Cell{Cases: []skilleval.CaseResult{{Assertions: []skilleval.AssertionResult{{Verdict: "na"}, {Verdict: "skip"}}}}}
+	_, ok := c.Accuracy()
+	assert.False(t, ok)
+}
+
+func TestSkillEvalRunner_MixedAccuracyExcludesSkips(t *testing.T) {
+	c := &skilleval.Cell{Cases: []skilleval.CaseResult{{Assertions: []skilleval.AssertionResult{
+		{Verdict: "pass"}, {Verdict: "fail"}, {Verdict: "skip"}, {Verdict: "skip"}, {Verdict: "pass"}}}}}
+	acc, ok := c.Accuracy()
+	require.True(t, ok)
+	assert.InDelta(t, 2.0/3.0, acc, 1e-9)
+	assert.Equal(t, 2, c.Skipped())
+}
+
+func TestSkillEvalRunner_AllSkippedOmitsAccuracyMetric(t *testing.T) {
+	m := &echoModel{byEval: map[string]string{"1": "x", "2": "y"}}
+	sp := &spec.Spec{Evals: []spec.EvalCase{{ID: "1", Prompt: "p", Assertions: []spec.Assertion{{ID: "1.1", Text: "SKIP: a"}, {ID: "1.2", Text: "SKIP: b"}}}}}
+	r := &skilleval.Runner{Spec: sp, Model: m, Eval: containsEval{}}
+	res, err := r.Run(context.Background(), spec.Candidate{Name: "m/skill"}, nil)
+	require.NoError(t, err)
+	pm := res.Metadata["plugin_metrics"].(map[string]float64)
+	_, has := pm["accuracy"]
+	assert.False(t, has, "accuracy undefined, not 0 or 1")
+	assert.Equal(t, 2.0, pm["assertions_skipped"])
+	_, has = res.Metadata["accuracy"]
+	assert.False(t, has)
 }

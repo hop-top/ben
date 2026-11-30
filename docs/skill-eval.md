@@ -122,13 +122,17 @@ Each assertion becomes one eva `prose_assertion` check
 (`eva run --contract ... --input <response> --prompt <eval prompt> --format json`).
 eva routes rule-shaped assertions ("does NOT contain 'x'", "starts with
 'y'", length limits) to programmatic evaluators and the rest to its LLM judge.
-Per candidate, `accuracy` is passed / scored assertions over all evals.
+Per candidate, `accuracy` is passed / (passed + failed) over all evals; skips
+do not count against it. If nothing was scored (all skipped or n/a) accuracy is
+undefined: the metric is omitted for that candidate (it ranks last, like any
+missing metric), and the report and lock show n/a / null, never 0 or 1. The
+`assertions_skipped` metric carries the skip count.
 
 | Verdict | Counts |
 |---------|--------|
 | pass | scored, passed |
 | fail | scored, failed (a failed model call fails that eval's assertions) |
-| skip | scored as not passed: eva could not run it (for example no judge configured) |
+| skip | not scored: eva could not run it (for example no judge configured); counted and shown separately |
 | na | excluded: eva judged it not applicable |
 
 Per-candidate detail (responses, verdicts) is stored in the run's
@@ -139,13 +143,14 @@ Per-candidate detail (responses, verdicts) is stored in the run's
 `--evals-dir <dir>` writes two siblings after the run (kind `skill-eval` only):
 
 - `EVALUATIONS.md`: summary row for the skill; per-model with/without/delta;
-  then per eval a `### Eval N` section with the `trap` and `expected_output`
+  a per-candidate table (accuracy, passed, failed, skipped); then per eval a `### Eval N` section with the `trap` and `expected_output`
   prose above a matrix (rows = assertions, columns = candidates, i.e.
   `(model, skill-state)`), an eval total row, and the model's response quoted
   (first 400 characters) for each failing candidate.
 - `evals.lock.json`: canonical, diffable record. `lock_version: 1`; the skill
   text and each prompt pinned by sha256; per candidate `accuracy`, `passed`,
-  `total` and a verdict per assertion; `content_hash` = sha256 of the document
+  `total` (scored), `skipped` and a verdict per assertion (`accuracy` is null
+  when nothing was scored); `content_hash` = sha256 of the document
   without that field. Ids sort naturally (`2` before `10`), cells by
   candidate name, floats round to 4 places. It holds no timestamp, run id,
   path, response or judge reason, so reruns with the same verdicts are
