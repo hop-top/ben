@@ -128,9 +128,12 @@ exec'ing ben. Only one project-layer entry wins per invocation
 
 ## Versioning
 
-`ben --version` prints the value of `var version` in `cmd/ben/main.go`,
-defaulted to `"dev"` for local builds. Release builds inject the tag
-via `-X main.version=<tag>` ldflag from goreleaser. Agents that depend
+`ben --version` and result `metadata.ben_version` both read
+`version.String()` in `internal/version`: ldflag value, else module
+version from build info (`go install ...@vX`), else `"dev"`. Release
+builds inject via `-X hop.top/ben/internal/version.Version=<semver>`
+from goreleaser. Value carries no leading `v`; kit's `--version`
+template prepends one. Agents that depend
 on a specific ben version can capability-negotiate via
 `ben spec --version` (returns the schemaVersion, currently `1.1`).
 

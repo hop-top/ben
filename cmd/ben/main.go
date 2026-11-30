@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+	"hop.top/ben/internal/version"
 	speccli "hop.top/kit/go/ai/toolspec/cli"
 	"hop.top/kit/go/console/cli"
 	kitcliconfig "hop.top/kit/go/console/cli/config"
@@ -37,10 +38,6 @@ const (
 	schemaVersion = "1.2"
 )
 
-// version is set by the linker (-X main.version=<tag>) during release
-// builds. Defaults to "dev" for local builds.
-var version = "dev"
-
 // commandGroups maps a top-level command name to its kit group ID.
 // MANAGEMENT (config, version, upgrade, completion) is handled by kit.
 var commandGroups = map[string]string{
@@ -57,7 +54,7 @@ var commandGroups = map[string]string{
 func main() {
 	root := cli.New(cli.Config{
 		Name:    "ben",
-		Version: version,
+		Version: version.String(),
 		Short:   "benchmarking tool — answers 'which approach is better, and by how much?'",
 		Help: cli.HelpConfig{
 			Groups: []cli.GroupConfig{
