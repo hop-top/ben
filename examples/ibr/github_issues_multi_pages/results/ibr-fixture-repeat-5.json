@@ -1,0 +1,217 @@
+{
+  "tool": "ibr",
+  "run_class": "repeat-n",
+  "target": {
+    "repo": "octo-org/platform",
+    "kind": "issues",
+    "source": "fixture-html",
+    "urls": [
+      "fixture://page-1.html",
+      "fixture://page-2.html",
+      "fixture://page-3.html"
+    ]
+  },
+  "mode": "fixtures",
+  "pages_scraped": 3,
+  "items": [
+    {
+      "source_id": "101",
+      "title": "Reduce queue jitter on retries",
+      "url": "https://github.com/octo-org/platform/issues/101",
+      "author": "alice",
+      "state": "Open",
+      "timestamp": "2026-03-25T14:12:00Z",
+      "labels": [
+        "benchmark",
+        "queue"
+      ]
+    },
+    {
+      "source_id": "102",
+      "title": "Add per-tenant scrape isolation",
+      "url": "https://github.com/octo-org/platform/issues/102",
+      "author": "bruno",
+      "state": "Open",
+      "timestamp": "2026-03-24T09:05:00Z",
+      "labels": [
+        "multi-tenant",
+        "security"
+      ]
+    },
+    {
+      "source_id": "103",
+      "title": "Persist benchmark warm-cache markers",
+      "url": "https://github.com/octo-org/platform/issues/103",
+      "author": "chloe",
+      "state": "Closed",
+      "timestamp": "2026-03-23T18:44:00Z",
+      "labels": [
+        "cache",
+        "instrumentation"
+      ]
+    },
+    {
+      "source_id": "104",
+      "title": "Capture fixture diffs when selectors drift",
+      "url": "https://github.com/octo-org/platform/issues/104",
+      "author": "dina",
+      "state": "Open",
+      "timestamp": "2026-03-22T07:31:00Z",
+      "labels": [
+        "fixtures",
+        "tooling"
+      ]
+    },
+    {
+      "source_id": "105",
+      "title": "Normalize issue labels for benchmark parity",
+      "url": "https://github.com/octo-org/platform/issues/105",
+      "author": "emil",
+      "state": "Open",
+      "timestamp": "2026-03-21T16:20:00Z",
+      "labels": [
+        "benchmark",
+        "schema"
+      ]
+    },
+    {
+      "source_id": "106",
+      "title": "Document raw scorer guidance for evidence-heavy runs",
+      "url": "https://github.com/octo-org/platform/issues/106",
+      "author": "faye",
+      "state": "Closed",
+      "timestamp": "2026-03-20T11:08:00Z",
+      "labels": [
+        "docs",
+        "benchmark"
+      ]
+    },
+    {
+      "source_id": "107",
+      "title": "Export warm-run item counts in machine-readable form",
+      "url": "https://github.com/octo-org/platform/issues/107",
+      "author": "gio",
+      "state": "Open",
+      "timestamp": "2026-03-19T08:17:00Z",
+      "labels": [
+        "metrics",
+        "cli"
+      ]
+    },
+    {
+      "source_id": "108",
+      "title": "Add HTML summary artifact for fixture showcase",
+      "url": "https://github.com/octo-org/platform/issues/108",
+      "author": "hana",
+      "state": "Open",
+      "timestamp": "2026-03-18T13:52:00Z",
+      "labels": [
+        "reporting",
+        "html"
+      ]
+    },
+    {
+      "source_id": "109",
+      "title": "Track fixture refresh procedure in example docs",
+      "url": "https://github.com/octo-org/platform/issues/109",
+      "author": "ivan",
+      "state": "Closed",
+      "timestamp": "2026-03-17T10:40:00Z",
+      "labels": [
+        "docs",
+        "fixtures"
+      ]
+    }
+  ],
+  "metrics": {
+    "items_count": 9,
+    "latency_ms": 110868,
+    "schema_match_rate": 1,
+    "token_input": 31229,
+    "token_output": 5877,
+    "token_total": 37106,
+    "map_created": 3,
+    "map_reused": 8,
+    "cache_hit_rate": 0.5333,
+    "runs": 5,
+    "token_total_per_run": 7421.2,
+    "token_total_per_item": 824.5777777777778
+  },
+  "runs": [
+    {
+      "index": 0,
+      "measured": true,
+      "latency_ms": 28859,
+      "items_count": 9,
+      "token_total": 11744,
+      "map_created": 1,
+      "map_reused": 0,
+      "cache_hits": 0,
+      "cache_misses": 3,
+      "map_skipped": {
+        "ref_missing": 2
+      }
+    },
+    {
+      "index": 1,
+      "measured": true,
+      "latency_ms": 24971,
+      "items_count": 9,
+      "token_total": 9033,
+      "map_created": 0,
+      "map_reused": 1,
+      "cache_hits": 1,
+      "cache_misses": 2,
+      "map_skipped": {
+        "ref_missing": 2
+      }
+    },
+    {
+      "index": 2,
+      "measured": true,
+      "latency_ms": 24454,
+      "items_count": 9,
+      "token_total": 9069,
+      "map_created": 2,
+      "map_reused": 1,
+      "cache_hits": 1,
+      "cache_misses": 2,
+      "map_skipped": {}
+    },
+    {
+      "index": 3,
+      "measured": true,
+      "latency_ms": 15753,
+      "items_count": 9,
+      "token_total": 3630,
+      "map_created": 0,
+      "map_reused": 3,
+      "cache_hits": 3,
+      "cache_misses": 0,
+      "map_skipped": {}
+    },
+    {
+      "index": 4,
+      "measured": true,
+      "latency_ms": 16831,
+      "items_count": 9,
+      "token_total": 3630,
+      "map_created": 0,
+      "map_reused": 3,
+      "cache_hits": 3,
+      "cache_misses": 0,
+      "map_skipped": {}
+    }
+  ],
+  "map_skip_reasons": {
+    "ref_missing": 4
+  },
+  "config": {
+    "ibr_commit": "80ea421",
+    "provider": "anthropic",
+    "model": "claude-opus-5-5",
+    "value_attrs": true,
+    "dom_mode": "dom"
+  },
+  "generated_at": "2026-11-30T01:20:30.802Z"
+}

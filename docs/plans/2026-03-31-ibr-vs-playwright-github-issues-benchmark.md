@@ -20,7 +20,7 @@ Playwright baseline:
   `src/schema.ts`.
 - The tool is `ibr` (Intent Browser Runtime).
 - Fixture runs of the ibr side call a real LLM provider on every cache miss; results are
-  non-deterministic and are not committed.
+  non-deterministic; one reference run per class is committed under `examples/ibr/github_issues_multi_pages/results/`.
 
 ## First Target
 
@@ -173,6 +173,45 @@ Why `raw`:
 - lower-is-better metrics like tokens and latency should not be mixed into the current weighted
   scorer without direction-aware normalization
 - `ben compare` and `ben query` are a better fit for cold vs warm deltas
+
+## Results
+
+ibr `80ea421`, Anthropic `claude-opus-5-5`, `--value-attrs`, DOM mode, 3 fixture pages, isolated
+cache per run. Committed baselines: `results/ibr-fixture-{cold,warm,repeat-5}.{json,md,html}`
+(latency and tokens are real measurements and vary run to run). The Playwright column is
+`examples/playwright/github_issues_multi_pages/results/fixture-baseline.json`.
+
+| Metric | Playwright | ibr cold | ibr warm | ibr repeat-5 (sum of 5) |
+|--------|-----------:|---------:|---------:|------------------------:|
+| items_count | 9 | 9 | 9 | 9 |
+| schema_match_rate | 1 | 1 | 1 | 1 |
+| token_input | 0 | 9879 | 7608 | 31229 |
+| token_output | 0 | 1863 | 1465 | 5877 |
+| token_total | 0 | 11742 | 9073 | 37106 |
+| map_created | 0 | 1 | 2 | 3 |
+| map_reused | 0 | 0 | 1 | 8 |
+| cache_hit_rate | 0 | 0 | 0.3333 | 0.5333 |
+| latency_ms | 0 (not recorded) | 30206 | 24591 | 110868 |
+
+All ibr items equal `fixtures/expected-items.json`. repeat-5 per run: 11744, 9033, 9069, 3630, 3630
+tokens (`token_total_per_run` 7421, `token_total_per_item` 825). Runs 4 and 5 reused all three maps.
+
+### Findings
+
+1. Without `--value-attrs` (ibr `93cadd2` and earlier), `<relative-time datetime>` and the state text
+   were dropped by the DOM simplifier: timestamps came back date-only or empty
+   (`schema_match_rate` 0.6667) and no page map was built (`map_created` 0, tokens 11163 cold).
+2. With `--value-attrs` on `93cadd2`, items were exact but still `map_created` 0: the array-valued
+   `labels` field could not be mapped, and the skip was silent (tokens 11539 cold).
+3. With `80ea421`, list-valued fields map and skips are reported (`map_skipped`). Map building is
+   model-dependent: cold built 1 of 3 maps (pages 2 and 3 skipped `ref_missing`: the model returned no
+   source refs); later passes built the rest. Reuse is therefore reached after 2 to 3 passes, not after one.
+4. Replay is not free. Every ibr invocation makes one LLM call to parse the task text
+   ("Parsing task description", about 1210 tokens per page). A fully warm pass (3 map hits, 0 extract
+   tokens) still costs 3630 tokens. Steady state is about 31% of a cold pass, not 0.
+5. Maps are keyed by URL, so each fixture page builds and reuses its own map.
+6. ibr hung once at browser launch (page 2 of a cold run, more than 5 minutes). The harness now kills
+   an invocation after a timeout (default 240 s, `--timeout-ms`).
 
 ## Risks And Limitations
 

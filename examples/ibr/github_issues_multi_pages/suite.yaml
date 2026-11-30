@@ -14,13 +14,13 @@ candidates:
     cmd: "--mode fixtures --repo octo-org/platform --kind issues --pages 3"
   - name: ibr-cold
     adapter: ibr
-    cmd: "--run-class cold --repo octo-org/platform --kind issues --pages 3"
+    cmd: "--run-class cold --value-attrs --repo octo-org/platform --kind issues --pages 3"
   - name: ibr-warm
     adapter: ibr
-    cmd: "--run-class warm --repo octo-org/platform --kind issues --pages 3"
+    cmd: "--run-class warm --value-attrs --repo octo-org/platform --kind issues --pages 3"
   - name: ibr-repeat-5
     adapter: ibr
-    cmd: "--run-class repeat-n --repeat 5 --repo octo-org/platform --kind issues --pages 3"
+    cmd: "--run-class repeat-n --repeat 5 --value-attrs --repo octo-org/platform --kind issues --pages 3"
 
 metrics:
   - items_count
