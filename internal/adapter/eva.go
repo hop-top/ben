@@ -35,6 +35,9 @@ func NewEva() *EvaAdapter { return &EvaAdapter{} }
 // precedence. It lands in Metadata["accuracy"] AND Metadata["plugin_metrics"]
 // so the run pipeline scores it like any plugin-reported metric.
 // A non-zero exit code is NOT returned as an error — contract matches CLI adapter.
+// A run eva stopped early (JSON stopped_early, or exit 4) is the exception to
+// scoring: Metadata carries stopped_early, stop_reason and not_run instead of
+// accuracy / plugin_metrics, because the pass counts cover only the cases that ran.
 func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string]string) (*Result, error) {
 	dataset := spec.Template(c.Cmd, input)
 
@@ -93,20 +96,21 @@ func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 	}
 	result.Output = out.String()
 
-	// Parse accuracy — never error on parse failure.
-	if acc, ok := parseAccuracy(stdout.Bytes()); ok {
-		result.Metadata["accuracy"] = acc
+	// A run eva stopped early (preflight gate or target-error breaker) holds
+	// a partial score: passed/categories cover only the cases that ran. It
+	// is surfaced in metadata and never scored, so it cannot be stored or
+	// gated as if it were complete. eva exits 4 for exactly this case.
+	exitCode := -1
+	if exitErr, ok := runErr.(*exec.ExitError); ok {
+		exitCode = exitErr.ExitCode()
 	}
-	// Route accuracy through the plugin-metrics channel so `ben run`
-	// scores it like any adapter-reported metric (same path binary
-	// plugin adapters use).
-	if acc, ok := result.Metadata["accuracy"].(float64); ok {
-		result.Metadata["plugin_metric_accuracy"] = acc
-		pm := map[string]float64{"accuracy": acc}
-		for k, v := range parseCategoryAccuracy(stdout.Bytes()) {
-			pm[k] = v
-		}
-		result.Metadata["plugin_metrics"] = pm
+	if stop, ok := parseStopInfo(stdout.Bytes()); ok || exitCode == evaStoppedEarlyExit {
+		result.Metadata["stopped_early"] = true
+		result.Metadata["stop_reason"] = stop.Reason
+		result.Metadata["not_run"] = stop.NotRun
+		delete(result.Metadata, "accuracy")
+	} else {
+		a.scoreOutput(result, stdout.Bytes())
 	}
 
 	if runErr != nil {
@@ -123,6 +127,67 @@ func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 
 	result.ExitCode = 0
 	return result, nil
+}
+
+// evaStoppedEarlyExit is the exit code eva uses when it stops a dataset
+// run early (cli/main.py: preflight gate or target-error breaker).
+const evaStoppedEarlyExit = 4
+
+// stopInfo is the stop block of an eva run JSON.
+type stopInfo struct {
+	Reason string
+	NotRun int
+}
+
+// parseStopInfo reads eva's top-level "stopped_early", "stop_reason" and
+// "not_run" fields. ok is true only when stopped_early is true; a complete
+// gated run (false), an ungated run (fields absent) or non-JSON output
+// yields ok=false. stopped_early is distinct from skipped_categories: a run
+// that skipped categories after preflight is complete for what it ran and
+// exits 0/1, so it is not flagged here.
+func parseStopInfo(data []byte) (stopInfo, bool) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	for dec.More() {
+		var top struct {
+			StoppedEarly bool    `json:"stopped_early"`
+			StopReason   *string `json:"stop_reason"`
+			NotRun       *int    `json:"not_run"`
+		}
+		if err := dec.Decode(&top); err != nil {
+			return stopInfo{}, false
+		}
+		if !top.StoppedEarly {
+			continue
+		}
+		var info stopInfo
+		if top.StopReason != nil {
+			info.Reason = *top.StopReason
+		}
+		if top.NotRun != nil {
+			info.NotRun = *top.NotRun
+		}
+		return info, true
+	}
+	return stopInfo{}, false
+}
+
+// scoreOutput parses accuracy and per-category metrics out of a complete
+// run's stdout into result.Metadata. It never errors on parse failure.
+func (a *EvaAdapter) scoreOutput(result *Result, stdout []byte) {
+	if acc, ok := parseAccuracy(stdout); ok {
+		result.Metadata["accuracy"] = acc
+	}
+	// Route accuracy through the plugin-metrics channel so `ben run`
+	// scores it like any adapter-reported metric (same path binary
+	// plugin adapters use).
+	if acc, ok := result.Metadata["accuracy"].(float64); ok {
+		result.Metadata["plugin_metric_accuracy"] = acc
+		pm := map[string]float64{"accuracy": acc}
+		for k, v := range parseCategoryAccuracy(stdout) {
+			pm[k] = v
+		}
+		result.Metadata["plugin_metrics"] = pm
+	}
 }
 
 // parseCategoryAccuracy reads eva's optional per-category pass counts,
