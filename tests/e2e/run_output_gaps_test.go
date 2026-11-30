@@ -2,6 +2,10 @@ package e2e_test
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,4 +25,94 @@ func TestRun_AlwaysReportsWarmupAndRepeat(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &raw))
 	assert.JSONEq(t, `2`, string(raw["warmup"]))
 	assert.JSONEq(t, `3`, string(raw["repeat"]))
+}
+
+// suite order: bad, good; rank order: good, bad.
+const orderSuite = `
+name: order-suite
+version: 1
+task:
+  prompt: "x"
+candidates:
+  - {name: bad, adapter: cli, cmd: "false"}
+  - {name: good, adapter: cli, cmd: "true"}
+metrics: [exit_code]
+scorer:
+  strategy: single:exit_code
+`
+
+func TestRun_OrderFlag(t *testing.T) {
+	decode := func(args ...string) filterResult {
+		t.Helper()
+		out, se, err := runFilterSuite(t, orderSuite, append([]string{"--suite", "@suite", "--quiet"}, args...)...)
+		require.NoError(t, err, "stdout=%s stderr=%s", out, se)
+		var r filterResult
+		require.NoError(t, json.Unmarshal([]byte(out), &r))
+		return r
+	}
+
+	r := decode()
+	assert.Equal(t, []string{"good", "bad"}, names(r), "default is rank order")
+	r = decode("--order", "rank")
+	assert.Equal(t, []string{"good", "bad"}, names(r))
+
+	r = decode("--order", "suite")
+	assert.Equal(t, []string{"bad", "good"}, names(r), "suite order")
+	require.NotNil(t, r.Winner)
+	assert.Equal(t, "good", *r.Winner, "winner unchanged")
+	assert.Equal(t, 2, *r.Candidates[0].Rank, "ranks unchanged")
+	assert.Equal(t, 1, *r.Candidates[1].Rank)
+}
+
+func TestRun_OrderSuiteWithCandidateFilter(t *testing.T) {
+	out, se, err := runFilterSuite(t, orderSuite, "--suite", "@suite", "--quiet",
+		"--order", "suite", "--candidate", "good,bad")
+	require.NoError(t, err, "stdout=%s stderr=%s", out, se)
+	var r filterResult
+	require.NoError(t, json.Unmarshal([]byte(out), &r))
+	assert.Equal(t, []string{"bad", "good"}, names(r), "filtered suite order, not flag order")
+}
+
+func TestRun_OrderSuiteInlineCandidates(t *testing.T) {
+	out, se, err := runFilter(t, "--quiet", "--order", "suite", "--task", "t",
+		"--candidates", "bad=cli=false,good=cli=true",
+		"--metric", "exit_code", "--scorer", "single:exit_code")
+	require.NoError(t, err, "stdout=%s stderr=%s", out, se)
+	var r filterResult
+	require.NoError(t, json.Unmarshal([]byte(out), &r))
+	assert.Equal(t, []string{"bad", "good"}, names(r), "inline: flag order")
+}
+
+func TestRun_OrderSuiteTable(t *testing.T) {
+	ben := buildBen(t)
+	suite := filepath.Join(t.TempDir(), "suite.yaml")
+	require.NoError(t, os.WriteFile(suite, []byte(orderSuite), 0o644))
+	run := func(order string) string {
+		cmd := exec.Command(ben, "run", "--suite", suite, "--format", "table", "--quiet", "--order", order)
+		cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+t.TempDir())
+		out, err := cmd.Output()
+		require.NoError(t, err)
+		return string(out)
+	}
+	rank := run("rank")
+	assert.Less(t, strings.Index(rank, "good"), strings.Index(rank, "bad"))
+	suiteOut := run("suite")
+	assert.Less(t, strings.Index(suiteOut, "bad"), strings.Index(suiteOut, "good"))
+}
+
+func TestRun_OrderInvalidIsUsageError(t *testing.T) {
+	for _, args := range [][]string{{"--order", "alpha"}, {"--order", "alpha", "--dry-run"}} {
+		out, se, err := runFilterSuite(t, orderSuite, append([]string{"--suite", "@suite"}, args...)...)
+		require.Error(t, err)
+		assert.Contains(t, out+se, `"code": "USAGE"`)
+		assert.Contains(t, out+se, "rank")
+		assert.Contains(t, out+se, "suite")
+	}
+}
+
+func TestSpec_ListsOrderFlag(t *testing.T) {
+	ben := buildBen(t)
+	out, err := exec.Command(ben, "spec", "--format", "json").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	assert.Contains(t, string(out), `"name": "order"`)
 }

@@ -314,6 +314,11 @@ warn on stderr (`--quiet` suppresses) and appear in json/yaml output as
 `dropped_candidates` and `filters_differ`; `--strict-candidates` makes a
 candidate missing from run-b fail the gate instead.
 
+Results list candidates by rank (best first) by default. `--order suite` keeps
+suite-file order instead (filtered suite order with `--candidate`, flag order
+with inline `--candidates`); it changes only the order of the report and the
+JSON `candidates` array, not ranks or the winner.
+
 Results omit the machine hostname by default (privacy). `ben run --record-host`
 stores it as `metadata.host`.
 

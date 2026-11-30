@@ -21,7 +21,7 @@ type tableRow struct {
 }
 
 // tableReporter renders a ranked candidate table.
-type tableReporter struct{}
+type tableReporter struct{ keepOrder bool }
 
 func (t *tableReporter) Report(w io.Writer, r *run.Run) error {
 	rows := make([]tableRow, 0, len(r.Candidates))
@@ -29,6 +29,18 @@ func (t *tableReporter) Report(w io.Writer, r *run.Run) error {
 		rows = append(rows, toTableRow(c))
 	}
 	// Sort by rank; unranked (raw mode, rank==0) goes last sorted by name.
+	// keepOrder leaves rows in Run.Candidates order (ben run --order suite).
+	if !t.keepOrder {
+		sortRows(rows)
+	}
+	if len(rows) == 0 {
+		_, err := fmt.Fprintln(w, "no candidates")
+		return err
+	}
+	return output.Render(w, output.Table, rows)
+}
+
+func sortRows(rows []tableRow) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		ri, rj := rows[i].Rank, rows[j].Rank
 		if ri == 0 && rj == 0 {
@@ -42,11 +54,6 @@ func (t *tableReporter) Report(w io.Writer, r *run.Run) error {
 		}
 		return ri < rj
 	})
-	if len(rows) == 0 {
-		_, err := fmt.Fprintln(w, "no candidates")
-		return err
-	}
-	return output.Render(w, output.Table, rows)
 }
 
 func toTableRow(c run.CandidateResult) tableRow {
