@@ -154,3 +154,61 @@ func (s *Spec) validateSkillEval() error {
 	}
 	return nil
 }
+
+// Skill states, the skill-prompt matrix axis.
+const (
+	StateSkill   = "skill"   // skill content injected as prompt prefix
+	StateControl = "control" // empty prefix
+)
+
+// isPluginInner reports whether inner names something other than the
+// built-in llm adapter (a cli or binary-plugin adapter, which honour env).
+func isPluginInner(inner string) bool { return inner != "" && inner != "llm" }
+
+// expandSkillPrompt replaces every adapter: skill-prompt candidate with one
+// candidate per skill state, named "<name>/<state>", in declaration order
+// (candidate-major, state-minor). Model, inner adapter and every other field
+// carry to each cell, so a suite sweeps (model x skill-state) by listing
+// models. Candidates of other adapters pass through untouched.
+func (s *Spec) expandSkillPrompt() error {
+	var out []Candidate
+	for _, c := range s.Candidates {
+		if c.Adapter != AdapterSkillPrompt {
+			out = append(out, c)
+			continue
+		}
+		if s.Skill == nil || (s.Skill.Content == "" && s.Skill.File == "") {
+			return fmt.Errorf("candidate %q: adapter skill-prompt needs a top-level skill block (file or content)", c.Name)
+		}
+		if c.Inner == "" {
+			c.Inner = "llm"
+		}
+		if c.Inner == "eva" || c.Inner == AdapterSkillPrompt {
+			return fmt.Errorf("candidate %q: inner adapter %q is not allowed (use llm, cli or a plugin adapter)", c.Name, c.Inner)
+		}
+		states := c.SkillStates
+		if len(states) == 0 {
+			states = []string{StateSkill, StateControl}
+		}
+		seen := map[string]bool{}
+		for _, st := range states {
+			if st != StateSkill && st != StateControl {
+				return fmt.Errorf("candidate %q: skill_states: unknown state %q (valid: %s, %s)", c.Name, st, StateSkill, StateControl)
+			}
+			if seen[st] {
+				return fmt.Errorf("candidate %q: skill_states: duplicate state %q", c.Name, st)
+			}
+			seen[st] = true
+			cell := c
+			cell.Name = c.Name + "/" + st
+			cell.SkillStates = nil
+			cell.SkillState = st
+			if st == StateSkill {
+				cell.SkillPrefix = s.Skill.Content
+			}
+			out = append(out, cell)
+		}
+	}
+	s.Candidates = out
+	return nil
+}
