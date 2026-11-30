@@ -38,6 +38,9 @@ type Spec struct {
 	// Skill-eval kind only: the skill under test and its adversarial cases.
 	Skill *Skill     `yaml:"skill"`
 	Evals []EvalCase `yaml:"evals"`
+	// EvalsFile is a cc-skills evals.json (path relative to the suite
+	// file), lowered into Evals at Load. Exclusive with inline evals.
+	EvalsFile string `yaml:"evals_file"`
 }
 
 // Task describes the benchmark prompt and its inputs.
@@ -119,6 +122,9 @@ func Load(path string) (*Spec, error) {
 		return nil, fmt.Errorf("spec: parse %s: %w", path, err)
 	}
 	if err := s.resolveSkill(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("spec: %w", err)
+	}
+	if err := s.loadEvalsFile(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("spec: %w", err)
 	}
 	if err := s.expandSkillPrompt(); err != nil {
