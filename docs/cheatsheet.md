@@ -182,6 +182,16 @@ Suite scan dirs (in order):
 
 ---
 
+## Skill evals
+
+```bash
+ben run --suite suites/conventional-commit.yaml --evals-dir out/   # EVALUATIONS.md + evals.lock.json
+ben run --suite suites/conventional-commit.yaml --candidate haiku/skill,haiku/control
+```
+
+`kind: skill-eval` + `adapter: skill-prompt` sweep (model x skill-state);
+see [skill-eval.md](skill-eval.md).
+
 ## Built-in Metrics
 
 | Metric         | What it measures                       |
