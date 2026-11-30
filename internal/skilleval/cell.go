@@ -18,7 +18,7 @@ import (
 const (
 	VerdictPass = "pass"
 	VerdictFail = "fail"
-	VerdictSkip = "skip" // eva could not evaluate it; counts against accuracy
+	VerdictSkip = "skip" // eva could not evaluate it; excluded from accuracy, reported separately
 	VerdictNA   = "na"   // judged not applicable; excluded from accuracy
 )
 
@@ -49,8 +49,8 @@ type Cell struct {
 	Cases     []CaseResult `json:"cases"`
 }
 
-// Totals counts passed and scored assertions. Not-applicable assertions are
-// excluded; skipped ones count as not passed.
+// Totals counts passed and scored (passed + failed) assertions. Skipped and
+// not-applicable assertions are not scored.
 func (c *Cell) Totals() (passed, total int) {
 	for _, cs := range c.Cases {
 		p, t := cs.Totals()
@@ -67,20 +67,42 @@ func (cs CaseResult) Totals() (passed, total int) {
 		case VerdictPass:
 			passed++
 			total++
-		case VerdictFail, VerdictSkip:
+		case VerdictFail:
 			total++
 		}
 	}
 	return
 }
 
-// Accuracy is passed/total over scored assertions; 0 when none were scored.
-func (c *Cell) Accuracy() float64 {
+// Skipped counts assertions eva could not evaluate.
+func (c *Cell) Skipped() int {
+	n := 0
+	for _, cs := range c.Cases {
+		n += cs.Skipped()
+	}
+	return n
+}
+
+// Skipped counts skipped assertions of one case.
+func (cs CaseResult) Skipped() int {
+	n := 0
+	for _, a := range cs.Assertions {
+		if a.Verdict == VerdictSkip {
+			n++
+		}
+	}
+	return n
+}
+
+// Accuracy is passed/(passed+failed). ok is false when nothing was scored
+// (every assertion skipped or not applicable): accuracy is then undefined,
+// never 0 or 1.
+func (c *Cell) Accuracy() (acc float64, ok bool) {
 	p, t := c.Totals()
 	if t == 0 {
-		return 0
+		return 0, false
 	}
-	return float64(p) / float64(t)
+	return float64(p) / float64(t), true
 }
 
 // DecodeCell parses a candidate's raw output back into a Cell.
@@ -119,13 +141,18 @@ func (r *Runner) Run(ctx context.Context, c spec.Candidate, input map[string]str
 	finish := func(err error) (*adapter.Result, error) {
 		raw, _ := json.Marshal(cell)
 		elapsed := time.Since(start)
-		acc := cell.Accuracy()
+		pm := map[string]float64{"assertions_skipped": float64(cell.Skipped())}
 		meta := map[string]any{
-			"accuracy":               acc,
-			"plugin_metric_accuracy": acc,
-			"plugin_metrics":         map[string]float64{"accuracy": acc},
-			"input_tokens":           inTok,
-			"output_tokens":          outTok,
+			"plugin_metrics": pm,
+			"input_tokens":   inTok,
+			"output_tokens":  outTok,
+		}
+		// Undefined accuracy (nothing scored) is omitted, so the scorer
+		// sees a missing metric rather than a fake 0 or 1.
+		if acc, ok := cell.Accuracy(); ok {
+			pm["accuracy"] = acc
+			meta["accuracy"] = acc
+			meta["plugin_metric_accuracy"] = acc
 		}
 		if model != "" {
 			meta["model"] = model

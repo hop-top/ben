@@ -396,6 +396,11 @@ func runBenchmark(
 		if _, ok := metrics.Get(mname); ok {
 			continue
 		}
+		// A skill-eval cell with nothing scored has no accuracy; that is a
+		// missing metric (ranks last), not a failed run.
+		if mname == "accuracy" && s.EffectiveKind() == spec.KindSkillEval {
+			continue
+		}
 		for _, cr := range scorerInputs {
 			if _, exists := cr.Metrics[mname]; !exists {
 				return fmt.Errorf("metric %q unavailable for candidate %q", mname, cr.Name)
@@ -414,7 +419,7 @@ func runBenchmark(
 				break
 			}
 		}
-		if !found {
+		if !found && !(m == "accuracy" && s.EffectiveKind() == spec.KindSkillEval) {
 			return fmt.Errorf("scorer: metric %q not in run (collected: %s)", m, strings.Join(metricsToCollect, ", "))
 		}
 	}

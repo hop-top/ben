@@ -60,9 +60,10 @@ type LockCell struct {
 	Candidate  string       `json:"candidate"`
 	Model      string       `json:"model,omitempty"`
 	SkillState string       `json:"skill_state"`
-	Accuracy   float64      `json:"accuracy"`
+	Accuracy   *float64     `json:"accuracy"` // null when nothing was scored
 	Passed     int          `json:"passed"`
-	Total      int          `json:"total"`
+	Total      int          `json:"total"` // scored: passed + failed
+	Skipped    int          `json:"skipped"`
 	Results    []LockResult `json:"results"`
 }
 
@@ -109,7 +110,11 @@ func (rp *Report) NewLock() *Lock {
 		p, t := c.Totals()
 		lc := LockCell{
 			Candidate: c.Candidate, Model: c.Model, SkillState: c.State,
-			Accuracy: round4(c.Accuracy()), Passed: p, Total: t, Results: []LockResult{},
+			Passed: p, Total: t, Skipped: c.Skipped(), Results: []LockResult{},
+		}
+		if acc, ok := c.Accuracy(); ok {
+			r := round4(acc)
+			lc.Accuracy = &r
 		}
 		for _, e := range l.Evals {
 			cs := rp.caseOf(c, e.ID)

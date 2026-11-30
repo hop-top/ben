@@ -69,6 +69,7 @@ func (rp *Report) AssertionCount() int {
 type modelRow struct {
 	label          string
 	skill, control *float64
+	undefined      bool // a state had nothing scored
 }
 
 // models groups cells by model (candidate name without its /state suffix),
@@ -91,7 +92,11 @@ func (rp *Report) models() []*modelRow {
 			idx[base] = row
 			rows = append(rows, row)
 		}
-		acc := c.Accuracy()
+		acc, ok := c.Accuracy()
+		if !ok {
+			row.undefined = true
+			continue
+		}
 		switch c.State {
 		case spec.StateSkill:
 			row.skill = &acc
@@ -196,7 +201,21 @@ func (rp *Report) Markdown() []byte {
 	fmt.Fprintf(&b, "## `%s` — %s\n\n", name, dash(version))
 	b.WriteString("| Model | With Skill | Without Skill | Delta |\n| ----- | ---------- | ------------- | ----- |\n")
 	for _, m := range rp.models() {
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", m.label, pct(m.skill), pct(m.control), delta(m.skill, m.control))
+		sk, ct := pct(m.skill), pct(m.control)
+		if m.undefined && m.skill == nil && m.control == nil {
+			sk = "n/a"
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", m.label, sk, ct, delta(m.skill, m.control))
+	}
+	b.WriteString("\n")
+	b.WriteString("| Candidate | Accuracy | Passed | Failed | Skipped |\n| --------- | -------- | ------ | ------ | ------- |\n")
+	for _, c := range rp.Cells {
+		p, t := c.Totals()
+		acc := "n/a"
+		if a, ok := c.Accuracy(); ok {
+			acc = pct(&a)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d |\n", esc(c.Candidate), acc, p, t-p, c.Skipped())
 	}
 	b.WriteString("\n")
 
@@ -265,10 +284,18 @@ func (rp *Report) writeEval(b *strings.Builder, e spec.EvalCase) {
 		}
 		p, t := cs.Totals()
 		if t == 0 {
-			b.WriteString(" **–** |")
+			if n := cs.Skipped(); n > 0 {
+				fmt.Fprintf(b, " **–** (%d skipped) |", n)
+			} else {
+				b.WriteString(" **–** |")
+			}
 			continue
 		}
-		fmt.Fprintf(b, " **%d/%d** |", p, t)
+		if n := cs.Skipped(); n > 0 {
+			fmt.Fprintf(b, " **%d/%d** (%d skipped) |", p, t, n)
+		} else {
+			fmt.Fprintf(b, " **%d/%d** |", p, t)
+		}
 	}
 	b.WriteString("\n\n")
 
@@ -305,7 +332,7 @@ func (rp *Report) cellMark(c *Cell, evalID, assertID string) string {
 		case VerdictNA:
 			return "n/a"
 		case VerdictSkip:
-			return "skip: " + esc(a.Reason)
+			return "⊘ skip: " + esc(a.Reason)
 		}
 		if a.Reason != "" {
 			return "✗ " + esc(a.Reason)

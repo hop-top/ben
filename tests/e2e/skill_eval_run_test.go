@@ -60,14 +60,15 @@ while [ $# -gt 0 ]; do
   case "$1" in --contract) c="$2"; shift;; --input) i="$2"; shift;; esac
   shift
 done
-pass=1; ev=""
+pass=1; ev=""; sk=""
 while IFS= read -r line; do
   case "$line" in *"- "*) text="${line#*- }";; *) continue;; esac
+  case "$text" in *SKIPME*) sk="$sk\"prose_assertion: no judge configured\","; continue;; esac
   needle=$(printf '%s' "$text" | sed -n "s/.*'\([^']*\)'.*/\1/p")
   if grep -qF -- "$needle" "$i"; then p=true; s=1.0; r=null; else p=false; s=0.0; r='"missing"'; pass=0; fi
   ev="$ev{\"name\":\"prose_assertion\",\"mode\":\"binary\",\"min_score\":1.0,\"score\":$s,\"passed\":$p,\"applicable\":true,\"reason\":$r,\"duration_ms\":1},"
 done < "$c"
-out="{\"contract\":\"ben-skill-eval\",\"passed\":$([ $pass = 1 ] && echo true || echo false),\"duration_ms\":1,\"evaluators\":[${ev%,}],\"skipped\":[],\"skipped_judge\":[],\"judge_tokens\":0,\"judge_cost_usd\":null}"
+out="{\"contract\":\"ben-skill-eval\",\"passed\":$([ $pass = 1 ] && echo true || echo false),\"duration_ms\":1,\"evaluators\":[${ev%,}],\"skipped\":[],\"skipped_judge\":[${sk%,}],\"judge_tokens\":0,\"judge_cost_usd\":null}"
 if [ $pass = 1 ]; then echo "$out"; else echo "$out" >&2; exit 1; fi
 `
 
@@ -196,4 +197,38 @@ func TestSkillEvalRun_EvalsDirRejectedForBenchmarkKind(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	require.Error(t, err)
 	assert.Contains(t, string(out), "kind: skill-eval")
+}
+
+const allSkipSuite = `
+kind: skill-eval
+name: allskip
+skill: {name: s, content: "RULEBOOK-MARKER"}
+evals:
+  - {id: 1, prompt: "p", assertions: ["SKIPME needs a judge"]}
+candidates:
+  - name: echoer
+    adapter: skill-prompt
+    inner: cli
+    cmd: echo
+    args: ["{{input.skill_prompt}}"]
+metrics: [accuracy]
+scorer:
+  strategy: single:accuracy:desc
+`
+
+func TestSkillEvalRun_AllSkippedCellHasNoAccuracy(t *testing.T) {
+	r, dir := runSkillEval(t, allSkipSuite, "--evals-dir", "out")
+	require.Len(t, r.Candidates, 2)
+	for _, c := range r.Candidates {
+		_, has := c.Metrics["accuracy"]
+		assert.False(t, has, "undefined accuracy omitted, not 0/1: %s", c.Name)
+		assert.Empty(t, c.Error)
+	}
+	lock, err := os.ReadFile(filepath.Join(dir, "out", "evals.lock.json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(lock), `"accuracy": null`)
+	assert.Contains(t, string(lock), `"skipped": 1`)
+	md, err := os.ReadFile(filepath.Join(dir, "out", "EVALUATIONS.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(md), "⊘ skip")
 }

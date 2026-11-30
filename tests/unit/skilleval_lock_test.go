@@ -41,8 +41,57 @@ func TestSkillEvalLock_Shape(t *testing.T) {
 	assert.EqualValues(t, 1, first["passed"])
 	assert.EqualValues(t, 3, first["total"])
 	assert.InDelta(t, 0.3333, first["accuracy"], 1e-9, "rounded to 4 places")
+	assert.EqualValues(t, 0, first["skipped"])
 	res := first["results"].([]any)[0].(map[string]any)
 	assert.Equal(t, map[string]any{"eval": "1", "assertion": "1.1", "verdict": "fail"}, res)
+}
+
+func TestSkillEvalLock_SkipsCountedSeparately(t *testing.T) {
+	var doc struct {
+		Cells []struct {
+			Candidate string   `json:"candidate"`
+			Accuracy  *float64 `json:"accuracy"`
+			Passed    int      `json:"passed"`
+			Total     int      `json:"total"`
+			Skipped   int      `json:"skipped"`
+			Results   []struct{ Assertion, Verdict string }
+		} `json:"cells"`
+	}
+	require.NoError(t, json.Unmarshal(lockOf(t), &doc))
+	var got bool
+	for _, c := range doc.Cells {
+		if c.Candidate != "sonnet/skill" {
+			continue
+		}
+		got = true
+		assert.Equal(t, 1, c.Skipped)
+		assert.Equal(t, 1, c.Total, "skips not scored")
+		require.NotNil(t, c.Accuracy)
+		assert.InDelta(t, 1.0, *c.Accuracy, 1e-9)
+		assert.Equal(t, "skip", c.Results[1].Verdict)
+	}
+	assert.True(t, got)
+}
+
+func TestSkillEvalLock_AllSkippedAccuracyNull(t *testing.T) {
+	r := reportRun(t)
+	c := skilleval.Cell{Candidate: "sonnet/skill", State: "skill", Cases: []skilleval.CaseResult{
+		{EvalID: "1", Assertions: []skilleval.AssertionResult{v("1.1", "t", "skip", ""), v("1.2", "t", "skip", "")}}}}
+	r.Candidates[0].RawOutput = cellJSON(t, c)
+	rep, err := skilleval.NewReport(reportSpec(), r)
+	require.NoError(t, err)
+	b, err := rep.Lock()
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(b, &doc))
+	for _, c := range doc["cells"].([]any) {
+		m := c.(map[string]any)
+		if m["candidate"] == "sonnet/skill" {
+			v, present := m["accuracy"]
+			assert.True(t, present)
+			assert.Nil(t, v, "null, never 0 or 1")
+		}
+	}
 }
 
 func TestSkillEvalLock_NoRunSpecificOrMachineContent(t *testing.T) {

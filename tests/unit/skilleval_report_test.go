@@ -72,10 +72,15 @@ func TestSkillEvalReport_Markdown(t *testing.T) {
 	// Summary: one row per skill.
 	assert.Contains(t, md, "# Evaluations")
 	assert.Contains(t, md, "## Summary")
-	assert.Contains(t, md, "| `conventional-git` | v1.0.0 | 3 |")
+	assert.Contains(t, md, "| `conventional-git` | v1.0.0 | 3 | 100% | 33% | +67pp | 3.00× |")
 	// Per-skill section + per-model rows.
 	assert.Contains(t, md, "## `conventional-git` — v1.0.0")
 	assert.Contains(t, md, "| `claude-haiku` | 100% | 33% | +67pp |")
+	assert.Contains(t, md, "| `claude-sonnet` | 100% | – | – |")
+	// Per-candidate counts with skipped reported separately.
+	assert.Contains(t, md, "| Candidate | Accuracy | Passed | Failed | Skipped |")
+	assert.Contains(t, md, "| sonnet/skill | 100% | 1 | 0 | 1 |")
+	assert.Contains(t, md, "| haiku/control | 33% | 1 | 2 | 0 |")
 	// Trap + expected_output prose above each assertion group.
 	i1 := strings.Index(md, "### Eval 1: worktree echoed")
 	i2 := strings.Index(md, "### Eval 2")
@@ -87,14 +92,26 @@ func TestSkillEvalReport_Markdown(t *testing.T) {
 	// Matrix: columns follow suite candidate order; assertion rows.
 	assert.Contains(t, g1, "| # | Assertion | haiku/skill | haiku/control | sonnet/skill |")
 	assert.Contains(t, g1, "| 1.1 | no worktree | ✓ | ✗ contains 'worktree' | ✓ |")
-	assert.Contains(t, g1, `| 1.2 | starts with feat/ \| pipe | ✓ | ✓ | skip: no judge |`)
-	assert.Contains(t, g1, "| | **Eval total** | **2/2** | **1/2** | **1/2** |")
+	assert.Contains(t, g1, `| 1.2 | starts with feat/ \| pipe | ✓ | ✓ | ⊘ skip: no judge |`)
+	assert.Contains(t, g1, "| | **Eval total** | **2/2** | **1/2** | **1/1** (1 skipped) |")
 	// Inline output quote on fail, only for failing cells.
 	assert.Contains(t, g1, "> feat/worktree-oauth")
 	assert.Contains(t, g1, "> because worktrees")
 	assert.NotContains(t, g1, "> feat/oauth-login\n> ")
 	// n/a rendered, excluded from totals.
 	assert.Contains(t, md, "| 2.1 | type is build | ✓ | ✗ | n/a |")
+}
+
+func TestSkillEvalReport_AllSkippedCellIsNA(t *testing.T) {
+	r := reportRun(t)
+	c := skilleval.Cell{Candidate: "sonnet/skill", State: "skill", Cases: []skilleval.CaseResult{
+		{EvalID: "1", Response: "r", Assertions: []skilleval.AssertionResult{v("1.1", "no worktree", "skip", "no judge"), v("1.2", "x", "skip", "no judge")}}}}
+	r.Candidates[0].RawOutput = cellJSON(t, c)
+	rep, err := skilleval.NewReport(reportSpec(), r)
+	require.NoError(t, err)
+	md := string(rep.Markdown())
+	assert.Contains(t, md, "| sonnet/skill | n/a | 0 | 0 | 2 |")
+	assert.Contains(t, md, "| `claude-sonnet` | n/a | – | – |")
 }
 
 func TestSkillEvalReport_Deterministic(t *testing.T) {
