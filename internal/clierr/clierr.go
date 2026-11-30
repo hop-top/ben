@@ -92,3 +92,32 @@ func NoCommonCandidates(idA, idB string, onlyA, onlyB []string) *output.Error {
 		ExitCode:     2,
 	}
 }
+
+// CodeBenYAMLColon flags a spec whose YAML failed to parse because an
+// unquoted scalar contains ": " (e.g. `cmd: echo foo: bar`). Exit 2
+// (USAGE family): the spec file needs editing.
+const CodeBenYAMLColon = "BEN_YAML_UNQUOTED_COLON" // exit 2 — USAGE family
+
+// YAMLColon wraps a yaml "mapping values are not allowed" failure with the
+// file:line and a quoting hint. cause is the original yaml message and is
+// kept verbatim in Message and Cause. lineText is the offending source
+// line, or "" when unknown; when it reads `key: value` the hint shows the
+// quoted form.
+func YAMLColon(path string, line int, lineText, cause string) *output.Error {
+	loc := path
+	if line > 0 {
+		loc = fmt.Sprintf("%s:%d", path, line)
+	}
+	example := `cmd: "echo foo: bar"`
+	if k, v, ok := strings.Cut(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lineText), "- ")), ": "); ok && k != "" && v != "" {
+		v = strings.TrimSpace(v)
+		example = fmt.Sprintf("%s: %q", k, v)
+	}
+	return &output.Error{
+		Code:         CodeBenYAMLColon,
+		Message:      fmt.Sprintf("%s: %s (unquoted value containing \": \"?)", loc, cause),
+		Cause:        cause,
+		SuggestedFix: fmt.Sprintf("quote the value, e.g. %s", example),
+		ExitCode:     2,
+	}
+}
