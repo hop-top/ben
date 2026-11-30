@@ -21,6 +21,7 @@ package clierr
 
 import (
 	"fmt"
+	"strings"
 
 	"hop.top/kit/go/console/output"
 )
@@ -72,5 +73,22 @@ func Regression(detail string) *output.Error {
 		Message:      fmt.Sprintf("regression gate failed: %s", detail),
 		SuggestedFix: "inspect deltas with `ben compare <a> <b> --format json`",
 		ExitCode:     4,
+	}
+}
+
+// CodeBenNoCommonCandidates flags `ben compare` on two runs that share no
+// candidate name. Exit 2 (USAGE family): the argument pair is not
+// comparable. Deliberately not 4, which scripts read as "regression".
+const CodeBenNoCommonCandidates = "BEN_NO_COMMON_CANDIDATES" // exit 2 — USAGE family
+
+// NoCommonCandidates returns an *output.Error for two runs with an empty
+// candidate intersection.
+func NoCommonCandidates(idA, idB string, onlyA, onlyB []string) *output.Error {
+	return &output.Error{
+		Code: CodeBenNoCommonCandidates,
+		Message: fmt.Sprintf("runs %s and %s share no candidates (a: [%s], b: [%s])",
+			idA, idB, strings.Join(onlyA, ", "), strings.Join(onlyB, ", ")),
+		SuggestedFix: "compare runs with overlapping candidates; see `ben show <run-id>`",
+		ExitCode:     2,
 	}
 }
