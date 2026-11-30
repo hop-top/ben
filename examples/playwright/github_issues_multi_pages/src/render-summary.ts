@@ -101,6 +101,8 @@ export function renderHtml(result: BenchmarkResult): string {
         background: radial-gradient(circle at top left, #ffffff, var(--bg));
         color: var(--ink);
         font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+        font-size: 16px;
+        line-height: 1.5;
       }
       main {
         max-width: 1120px;
@@ -117,6 +119,14 @@ export function renderHtml(result: BenchmarkResult): string {
       }
       h1, h2 {
         margin: 0 0 12px;
+        line-height: 1.2;
+      }
+      h1 {
+        font-size: 36px;
+        letter-spacing: -0.01em;
+      }
+      h2 {
+        font-size: 22px;
       }
       p, li {
         color: var(--muted);
