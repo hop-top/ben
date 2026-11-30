@@ -52,6 +52,8 @@ type benchmarkOptions struct {
 	Repeat   int
 	// ValueAttrs passes ibr --value-attrs (opt-in; datetime/value/data-* kept in the DOM view).
 	ValueAttrs bool
+	// MaxLLMCalls hard-caps plan + extract LLM calls in the harness; 0 = unlimited.
+	MaxLLMCalls int
 }
 
 func main() {
@@ -162,6 +164,10 @@ func applyInputMap(opts *benchmarkOptions, input map[string]any) {
 			if v, ok := intValue(raw); ok {
 				opts.Repeat = v
 			}
+		case "max_llm_calls":
+			if v, ok := intValue(raw); ok {
+				opts.MaxLLMCalls = v
+			}
 		case "value_attrs":
 			switch v := raw.(type) {
 			case bool:
@@ -204,15 +210,21 @@ func applyCandidateFlags(opts *benchmarkOptions, cmd string) error {
 			opts.Repo = value
 		case "--kind":
 			opts.Kind = value
-		case "--pages", "--repeat":
+		case "--pages", "--repeat", "--max-llm-calls":
 			n, err := strconv.Atoi(value)
 			if err != nil {
 				return fmt.Errorf("parse %s %q: %w", key, value, err)
 			}
-			if key == "--pages" {
+			switch key {
+			case "--pages":
 				opts.Pages = n
-			} else {
+			case "--repeat":
 				opts.Repeat = n
+			default:
+				opts.MaxLLMCalls = n
+				if n < 1 {
+					return fmt.Errorf("--max-llm-calls must be >= 1, got %d", n)
+				}
 			}
 		default:
 			return fmt.Errorf("unsupported flag %q", key)
@@ -306,6 +318,9 @@ func harnessArgs(opts benchmarkOptions, outputBase, ibrBin, ibrCommit string) []
 	}
 	if opts.ValueAttrs {
 		args = append(args, "--value-attrs")
+	}
+	if opts.MaxLLMCalls > 0 {
+		args = append(args, "--max-llm-calls", strconv.Itoa(opts.MaxLLMCalls))
 	}
 	if ibrCommit != "" {
 		args = append(args, "--ibr-commit", ibrCommit)

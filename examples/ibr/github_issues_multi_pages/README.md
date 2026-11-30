@@ -44,6 +44,11 @@ Taken from `--stats-json` only:
 | `items_count`, `schema_match_rate` | normalized items (last measured pass) |
 | `latency_ms` | wall clock of measured passes |
 
+With ibr stats that include `plan` (ibr `d239a5a` and later) the harness also reports `plan_calls`,
+`plan_tokens` (the task-parse call's share of `token_total`), `plan_cache_hits` (invocations whose plan
+came from ibr's plan cache) and `llm_calls` (`plan.calls + cache.misses`). They are omitted when ibr
+reports no `plan`.
+
 `repeat-n` adds `runs`, `token_total_per_run`, `token_total_per_item`.
 
 Pass `--value-attrs` (adapter: `--value-attrs` in the candidate cmd, or `value_attrs` input) to keep
@@ -52,9 +57,11 @@ is dropped and timestamps are lost. The setting, ibr commit (`--ibr-commit`, `BE
 provider and model are recorded in each result's `config`. `map_skipped` reasons from ibr are
 reported per run and summed in `map_skip_reasons`.
 
-Safety flags: `--timeout-ms` (per ibr invocation, default 240000) and `--max-misses N` (abort before
-an ibr call once N cache misses, about one extract LLM call each, have occurred).
-Each ibr invocation also makes one task-parsing LLM call that is not counted in `cache.misses`.
+Safety flags: `--timeout-ms` (per ibr invocation, default 240000), `--launch-timeout-ms` (passed to
+ibr as `BROWSER_LAUNCH_TIMEOUT_MS`, default 60000, recorded in `config`) and `--max-llm-calls N`
+(adapter: `--max-llm-calls` / `max_llm_calls`). The cap counts every LLM call from ibr stats,
+`plan.calls + cache.misses`, and aborts before an invocation that could push the total over N
+(worst case 2 calls per invocation: one plan call, one extract call).
 
 ## Results (ibr 80ea421)
 
