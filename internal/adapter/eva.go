@@ -30,7 +30,9 @@ func NewEva() *EvaAdapter { return &EvaAdapter{} }
 // predate --format on dataset runs reject the flag with a usage error,
 // in which case Run retries without it and emits a one-line deprecation
 // note on stderr (the regex text-scrape era ends when those builds do).
-// Accuracy lands in Metadata["accuracy"] AND Metadata["plugin_metrics"]
+// Accuracy is the case pass rate (passed cases / scored cases; a case
+// passes when all its evaluators pass); see parseAccuracy for the source
+// precedence. It lands in Metadata["accuracy"] AND Metadata["plugin_metrics"]
 // so the run pipeline scores it like any plugin-reported metric.
 // A non-zero exit code is NOT returned as an error — contract matches CLI adapter.
 func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string]string) (*Result, error) {
@@ -205,10 +207,18 @@ func looksLikeUsageRejection(runErr error, streams ...[]byte) bool {
 }
 
 // parseAccuracy scans eva stdout for an accuracy value.
-// Tries JSON first: a top-level "accuracy" field wins; failing that, a
-// results[] list of {passed: bool} objects yields the pass fraction
-// (the shape of eva's Run dump). Falls back to a text scan for
-// "accuracy: <float>".
+// Tries JSON first, per top-level object, in this order:
+//  1. an explicit top-level "accuracy" number (not emitted by current eva;
+//     kept for other producers and older fixtures);
+//  2. cases[]: scored cases passed / scored cases (caseFraction);
+//  3. categories: sum of passed / sum of total (categoryFraction);
+//  4. results[]: passed evaluator results / all evaluator results
+//     (passFraction; legacy shape with no case-level data).
+//
+// A case passes in eva only when all its evaluators pass, so 2-4 are
+// case-level and 1-3 agree with the per-category metrics: the weighted sum
+// of "accuracy.<category>" equals the overall figure. Falls back to a text
+// scan for "accuracy: <float>".
 func parseAccuracy(data []byte) (float64, bool) {
 	// Try JSON: look for {"accuracy": <float>} anywhere in the output.
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -221,6 +231,12 @@ func parseAccuracy(data []byte) (float64, bool) {
 			if f, ok := toFloat64(v); ok {
 				return f, true
 			}
+		}
+		if acc, ok := caseFraction(m); ok {
+			return acc, true
+		}
+		if acc, ok := categoryFraction(m); ok {
+			return acc, true
 		}
 		if acc, ok := passFraction(m); ok {
 			return acc, true
@@ -247,9 +263,87 @@ func parseAccuracy(data []byte) (float64, bool) {
 	return 0, false
 }
 
+// caseFraction derives case-level accuracy from eva's "cases" list, one
+// entry per case: {"scored": bool, "passed": bool, ...}. Unscored cases
+// (no evaluator applied) are excluded. Returns false when the list is
+// absent, malformed or holds no scored case.
+func caseFraction(m map[string]any) (float64, bool) {
+	list, ok := m["cases"].([]any)
+	if !ok {
+		return 0, false
+	}
+	total, passed := 0, 0
+	for _, item := range list {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			return 0, false
+		}
+		scored, ok := entry["scored"].(bool)
+		if !ok {
+			return 0, false
+		}
+		p, ok := entry["passed"].(bool)
+		if !ok {
+			return 0, false
+		}
+		if !scored {
+			continue
+		}
+		total++
+		if p {
+			passed++
+		}
+	}
+	if total == 0 {
+		return 0, false
+	}
+	return float64(passed) / float64(total), true
+}
+
+// categoryFraction derives case-level accuracy from the "categories"
+// counts (the same entries parseCategoryAccuracy turns into per-category
+// metrics): total passed over total cases. Entries that metric would skip
+// (non-numeric, negative, passed>total, zero total) are skipped here too,
+// so the overall stays the weighted sum of the exposed categories.
+func categoryFraction(m map[string]any) (float64, bool) {
+	cats, ok := m["categories"].(map[string]any)
+	if !ok {
+		return 0, false
+	}
+	total, passed := 0, 0
+	for name, raw := range cats {
+		entry, ok := raw.(map[string]any)
+		if !ok || categoryToken(name) == "" {
+			continue
+		}
+		p, pok := toInt(entry["passed"])
+		t, tok := toInt(entry["total"])
+		if !pok || !tok || t <= 0 || p < 0 || p > t {
+			continue
+		}
+		total += t
+		passed += p
+	}
+	if total == 0 {
+		return 0, false
+	}
+	return float64(passed) / float64(total), true
+}
+
+// toInt converts a decoded JSON number holding a whole value to int.
+func toInt(v any) (int, bool) {
+	f, ok := v.(float64)
+	if !ok || f != float64(int(f)) {
+		return 0, false
+	}
+	return int(f), true
+}
+
 // passFraction derives accuracy from an eva Run dump: a "results" list
-// whose entries carry a boolean "passed". Returns false when the shape
-// does not match or the list is empty.
+// whose entries carry a boolean "passed". One entry is one evaluator
+// result, not one case, so with several evaluators per case this is NOT
+// the case pass rate; it is the last resort for output with no case-level
+// data. Returns false when the shape does not match or the list is empty.
 func passFraction(m map[string]any) (float64, bool) {
 	raw, ok := m["results"]
 	if !ok {
