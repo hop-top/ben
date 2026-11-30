@@ -164,6 +164,23 @@ every character outside `[a-z0-9_-]` becomes `_` (`Long Context` ->
 `accuracy.long_context`). A missing, empty or malformed `categories` field is
 ignored; a category with `total` 0 yields no metric.
 
+### Skipped categories (eva)
+
+When a complete `eva run` reports a non-empty top-level
+`"skipped_categories": ["<category>", ...]`, ben warns on stderr
+(`ben: candidate "x": eva skipped categories not requested: a, b ...`,
+suppressed by `--quiet`), shows the same note in the table's Error column and
+stores the names in the candidate's `skipped_categories` field (omitted when
+none). The candidate is still scored: accuracy is valid for the categories
+that ran, and metrics are unchanged.
+
+Rule: eva lists categories only when its preflight gate dropped them
+(`on_category_zero: skip`, no passing preflight case) and gives names only,
+no reason. eva's `--category`, `--since` and `--missing` filters never fill
+the field, and ben forwards none of them, so ben never asks eva to skip a
+category: every listed name is an unrequested skip. A run eva stopped early is
+reported by the stopped-early handling instead.
+
 ### Resource usage (CPU, memory)
 
 `cpu_*_ms` and `max_rss_kb` come from the child's rusage after it is waited

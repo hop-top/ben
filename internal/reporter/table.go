@@ -92,6 +92,9 @@ func toTableRow(c run.CandidateResult) tableRow {
 	if errCell == "" && len(c.MissingMetrics) > 0 {
 		errCell = "missing " + strings.Join(c.MissingMetrics, ", ") + "; ranked last"
 	}
+	if errCell == "" && len(c.SkippedCategories) > 0 {
+		errCell = SkipNote(c.SkippedCategories)
+	}
 	return tableRow{
 		Rank:    rank,
 		Name:    c.Name,
@@ -99,6 +102,12 @@ func toTableRow(c run.CandidateResult) tableRow {
 		Metrics: strings.Join(parts, " "),
 		Error:   errCell,
 	}
+}
+
+// SkipNote is the one-line description of categories an adapter skipped
+// without being asked to: "eva skipped categories not requested: a, b".
+func SkipNote(names []string) string {
+	return "eva skipped categories not requested: " + strings.Join(names, ", ")
 }
 
 // StopNote is the one-line description of an early-stopped candidate:
