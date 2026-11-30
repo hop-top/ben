@@ -62,7 +62,7 @@ ben show 01HX...abc
 | `ben run`                       | Run benchmark suite or inline task against candidates |
 | `ben list`                      | List recent runs from local storage                   |
 | `ben show <run-id>`             | Show details of one run                               |
-| `ben compare <run-a> <run-b>`   | Diff two run results side-by-side                     |
+| `ben compare <run-a> <run-b>`   | Diff two run results side-by-side (`--baseline <a> <b>` same) |
 | `ben suite list`                | List known suites (global + project-local)            |
 | `ben suite show <name>`         | Show suite spec details                               |
 | `ben registry push <run-id>`    | Push a run to the shared registry                     |
@@ -313,6 +313,38 @@ full run can be compared with a `--candidate`-filtered one. Dropped candidates
 warn on stderr (`--quiet` suppresses) and appear in json/yaml output as
 `dropped_candidates` and `filters_differ`; `--strict-candidates` makes a
 candidate missing from run-b fail the gate instead.
+
+### Regression gate
+
+Exit non-zero when a run regresses; both gates exit 4 (`BEN_REGRESSION`) and
+name the first offending candidate and metric.
+
+```bash
+# Absolute: --fail-on states the FAILING condition; repeatable.
+ben run --suite s.yaml --fail-on 'accuracy<0.9' --fail-on 'latency_ms>500'
+
+# Baseline-relative: metric:slack, worse than --baseline by more than slack.
+ben run --suite s.yaml --baseline 01HX...abc --fail-on 'accuracy:-0.05' --fail-on 'latency_ms:+50'
+
+# Compare two stored runs (run-a is the baseline)
+ben compare --baseline 01HX...abc 01HX...def --fail-on-regression --threshold accuracy=0.05
+```
+
+Grammar: `metric<op>value` with op one of `< <= > >= == !=` (fails when true),
+or `metric:slack`. Slack is movement in the worse direction that is still
+tolerated, same as `compare --threshold`; an optional sign must agree with
+the worse direction (`-` for higher-is-better, `+` for lower-is-better).
+Directions default as in `compare`; override with `--direction metric=min|max`.
+Several expressions on one metric are all checked (relative: tightest slack
+wins). Evaluated per candidate; a candidate missing the metric fails. Relative
+checks cover candidates shared with the baseline. The run is persisted and
+reported before the gate decides, so a failing CI run keeps its record. With
+`--dry-run` expressions are validated, not evaluated. A bad expression, a metric
+the run does not collect, or `metric:slack` without `--baseline` is a usage
+error (exit 2) raised before any candidate runs.
+
+`ben compare --baseline X Y` is `ben compare X Y`; combining `--baseline` with
+two positionals is a usage error.
 
 Results list candidates by rank (best first) by default. `--order suite` keeps
 suite-file order instead (filtered suite order with `--candidate`, flag order

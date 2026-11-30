@@ -30,18 +30,21 @@ import (
 
 func runCmd(v *viper.Viper) *cobra.Command {
 	var (
-		suitePath  string
-		taskDesc   string
-		candidates []string
-		selected   []string
-		metricList []string
-		scorerStr  string
-		inputKV    map[string]string
-		repeat     int
-		warmup     int
-		aggregate  string
-		order      string
-		recordHost bool
+		suitePath   string
+		taskDesc    string
+		candidates  []string
+		selected    []string
+		metricList  []string
+		scorerStr   string
+		inputKV     map[string]string
+		repeat      int
+		warmup      int
+		aggregate   string
+		order       string
+		recordHost  bool
+		failOn      []string
+		baseline    string
+		directionKV map[string]string
 	)
 
 	cmd := &cobra.Command{
@@ -74,10 +77,14 @@ to identify duplicates.`,
 			if err := sel.validateFlags(suitePath, taskDesc, candidates); err != nil {
 				return err
 			}
-			if cli.IsDryRun(cmd) {
-				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr, sel, rf)
+			fo, err := newFailOnPlan(failOn, baseline, directionKV)
+			if err != nil {
+				return err
 			}
-			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel, order)
+			if cli.IsDryRun(cmd) {
+				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr, sel, rf, fo)
+			}
+			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel, order, fo)
 		},
 	}
 
@@ -93,6 +100,9 @@ to identify duplicates.`,
 	f.StringVar(&aggregate, "aggregate", "", "Value kept per metric across repeats: mean (default), median, p95")
 	f.StringVar(&order, "order", orderRank, "Result order in the report and JSON results: rank (default, best first) or suite (suite-file candidate order; --candidates flag order inline)")
 	f.BoolVar(&recordHost, "record-host", false, "Record the machine hostname in result metadata (default: omitted)")
+	f.StringArrayVar(&failOn, "fail-on", nil, "Regression gate, repeatable: metric<op>value (op < <= > >= == !=, fails when true) or metric:slack (worse than --baseline by more than slack); exit 4 BEN_REGRESSION")
+	f.StringVar(&baseline, "baseline", "", "Baseline run id for metric:slack --fail-on expressions")
+	f.StringToStringVar(&directionKV, "direction", nil, "Per-metric improvement direction for metric:slack: metric=min|max (default: min for latency_ms/cost_usd, max otherwise)")
 	f.StringToStringVar(&inputKV, "input", nil, "Input key=value pairs passed to candidates")
 
 	return cmd
@@ -253,9 +263,15 @@ func runBenchmark(
 	recordHost bool,
 	sel candidateSelection,
 	order string,
+	fo *failOnPlan,
 ) error {
 	if rf.repeat != nil && *rf.repeat < 1 {
 		return output.UsageError("--repeat must be >= 1")
+	}
+	// Resolve the baseline up front: a typo'd id must not cost a full run.
+	baselineRun, err := fo.loadBaseline(ctx)
+	if err != nil {
+		return err
 	}
 	// progress is selected by kit/cli from --progress-format /
 	// --format (§6.5). Human reporter for TTY, JSONL when
@@ -323,6 +339,10 @@ func runBenchmark(
 		for name := range all {
 			metricsToCollect = append(metricsToCollect, name)
 		}
+	}
+
+	if err := fo.checkMetrics(metricsToCollect); err != nil {
+		return err
 	}
 
 	// 3. Build scorer.
@@ -508,14 +528,27 @@ func runBenchmark(
 	if err != nil {
 		return fmt.Errorf("reporter: %w", err)
 	}
-	return rep.Report(os.Stdout, r)
+	if err := rep.Report(os.Stdout, r); err != nil {
+		return err
+	}
+
+	// 9. Gate. The run is already persisted and reported, so a failing CI
+	// run keeps its record.
+	if fo == nil {
+		return nil
+	}
+	res, err := fo.evaluate(r, baselineRun)
+	if err != nil {
+		return err
+	}
+	return fo.enforce(v, res)
 }
 
 // runDryRun assembles a Plan describing what `ben run` would do without
 // invoking adapters or persisting results. The plan lists each
 // candidate as a "create" effect on the run record. The actual run-id
 // is not generated during dry-run since no run is recorded.
-func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, candidates, metricList []string, scorerStr string, sel candidateSelection, rf repeatFlags) error {
+func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, candidates, metricList []string, scorerStr string, sel candidateSelection, rf repeatFlags, fo *failOnPlan) error {
 	if rf.repeat != nil && *rf.repeat < 1 {
 		return output.UsageError("--repeat must be >= 1")
 	}
@@ -552,6 +585,15 @@ func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, c
 		return err
 	}
 	if err := rf.apply(s); err != nil {
+		return err
+	}
+	collected := s.Metrics
+	if len(collected) == 0 {
+		for name := range metrics.All() {
+			collected = append(collected, name)
+		}
+	}
+	if err := fo.checkMetrics(collected); err != nil {
 		return err
 	}
 	repeat, warmup := max(s.Repeat, 1), s.Warmup
@@ -592,6 +634,12 @@ func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, c
 	}
 	if names := sel.selectedNames(s); names != nil {
 		planArgs["candidate"] = names
+	}
+	if fo != nil {
+		planArgs["fail_on"] = fo.exprs
+		if fo.baselineID != "" {
+			planArgs["baseline"] = fo.baselineID
+		}
 	}
 	plan := cli.Plan{
 		Command:     "ben run",
