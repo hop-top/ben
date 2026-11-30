@@ -35,7 +35,10 @@ const (
 	//
 	// 1.1 → 1.2: additive — `ben run --record-host` flag; metadata.host
 	// is omitted from results unless set.
-	schemaVersion = "1.2"
+	//
+	// 1.2 → 1.3: additive — `ben run --candidate` flag; metadata
+	// .candidates_filter is present only on partial suite runs.
+	schemaVersion = "1.3"
 )
 
 // commandGroups maps a top-level command name to its kit group ID.

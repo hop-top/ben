@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ func runCmd(v *viper.Viper) *cobra.Command {
 		suitePath  string
 		taskDesc   string
 		candidates []string
+		selected   []string
 		metricList []string
 		scorerStr  string
 		inputKV    map[string]string
@@ -64,10 +66,14 @@ to identify duplicates.`,
 			if cmd.Flags().Changed("warmup") {
 				rf.warmup = &warmup
 			}
-			if cli.IsDryRun(cmd) {
-				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr)
+			sel := candidateSelection{names: selected, set: cmd.Flags().Changed("candidate")}
+			if err := sel.validateFlags(suitePath, taskDesc, candidates); err != nil {
+				return err
 			}
-			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost)
+			if cli.IsDryRun(cmd) {
+				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr, sel)
+			}
+			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel)
 		},
 	}
 
@@ -75,6 +81,7 @@ to identify duplicates.`,
 	f.StringVar(&suitePath, "suite", "", "Path to suite YAML spec file (mutually exclusive with --task)")
 	f.StringVar(&taskDesc, "task", "", "Inline task description (mutually exclusive with --suite)")
 	f.StringSliceVar(&candidates, "candidates", nil, "Candidates: name=adapter=cmd,... (adapter defaults to cli)")
+	f.StringSliceVar(&selected, "candidate", nil, "Run only the named suite candidate(s), in suite order; repeatable or comma-separated (requires --suite)")
 	f.StringSliceVar(&metricList, "metric", nil, "Metrics to collect (e.g. latency_ms,exit_code,cpu_ms,max_rss_kb)")
 	f.StringVar(&scorerStr, "scorer", "raw", "Scoring strategy: single:<metric>, weighted:<m>=<w>,..., raw")
 	f.IntVar(&repeat, "repeat", 1, "Execute each candidate N times; metrics report the aggregate (mean by default), metric_stats the spread")
@@ -84,6 +91,89 @@ to identify duplicates.`,
 	f.StringToStringVar(&inputKV, "input", nil, "Input key=value pairs passed to candidates")
 
 	return cmd
+}
+
+// candidateSelection is the parsed --candidate flag. set distinguishes
+// "flag absent" from "flag given with no usable value".
+type candidateSelection struct {
+	names []string
+	set   bool
+}
+
+// validateFlags rejects --candidate combined with inline-mode flags, or
+// given without --suite, and empty values.
+func (c candidateSelection) validateFlags(suitePath, taskDesc string, inline []string) error {
+	if !c.set {
+		return nil
+	}
+	if taskDesc != "" || len(inline) > 0 {
+		return output.UsageError("--candidate selects from a suite; it cannot be combined with --task or --candidates")
+	}
+	if suitePath == "" {
+		return output.UsageError("--candidate requires --suite")
+	}
+	if len(c.names) == 0 {
+		return output.UsageError("--candidate requires a non-empty candidate name")
+	}
+	for _, n := range c.names {
+		if strings.TrimSpace(n) == "" {
+			return output.UsageError("--candidate requires a non-empty candidate name")
+		}
+	}
+	return nil
+}
+
+// apply narrows s.Candidates to the selected names, preserving suite
+// order and dropping duplicate names. Unknown names are a usage error
+// listing the valid ones. It is a no-op when the flag was not given.
+func (c candidateSelection) apply(s *spec.Spec) error {
+	if !c.set {
+		return nil
+	}
+	want := make(map[string]bool, len(c.names))
+	for _, n := range c.names {
+		want[strings.TrimSpace(n)] = true
+	}
+	valid := make([]string, 0, len(s.Candidates))
+	known := make(map[string]bool, len(s.Candidates))
+	for _, cand := range s.Candidates {
+		valid = append(valid, cand.Name)
+		known[cand.Name] = true
+	}
+	var unknown []string
+	for n := range want {
+		if !known[n] {
+			unknown = append(unknown, n)
+		}
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return output.UsageError(fmt.Sprintf("unknown candidate(s) %s; valid candidates: %s",
+			strings.Join(unknown, ", "), strings.Join(valid, ", ")))
+	}
+	kept := make([]spec.Candidate, 0, len(want))
+	for _, cand := range s.Candidates {
+		if want[cand.Name] {
+			kept = append(kept, cand)
+			// Duplicate suite names would otherwise match twice.
+			delete(want, cand.Name)
+		}
+	}
+	s.Candidates = kept
+	return nil
+}
+
+// selectedNames returns the names of the kept candidates when the flag
+// was given, else nil (full run).
+func (c candidateSelection) selectedNames(s *spec.Spec) []string {
+	if !c.set {
+		return nil
+	}
+	out := make([]string, len(s.Candidates))
+	for i, cand := range s.Candidates {
+		out[i] = cand.Name
+	}
+	return out
 }
 
 // repeatFlags holds CLI overrides for suite repetition settings; nil/empty
@@ -124,6 +214,7 @@ func runBenchmark(
 	inputKV map[string]string,
 	rf repeatFlags,
 	recordHost bool,
+	sel candidateSelection,
 ) error {
 	if rf.repeat != nil && *rf.repeat < 1 {
 		return output.UsageError("--repeat must be >= 1")
@@ -171,6 +262,9 @@ func runBenchmark(
 		s = loaded
 	}
 
+	if err := sel.apply(s); err != nil {
+		return err
+	}
 	if err := rf.apply(s); err != nil {
 		return err
 	}
@@ -325,6 +419,8 @@ func runBenchmark(
 		Metadata: run.Metadata{
 			Host:       hostname,
 			BenVersion: version.String(),
+
+			CandidatesFilter: sel.selectedNames(s),
 		},
 	}
 
@@ -372,7 +468,7 @@ func runBenchmark(
 // invoking adapters or persisting results. The plan lists each
 // candidate as a "create" effect on the run record. The actual run-id
 // is not generated during dry-run since no run is recorded.
-func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, candidates, metricList []string, scorerStr string) error {
+func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, candidates, metricList []string, scorerStr string, sel candidateSelection) error {
 	if suitePath != "" && taskDesc != "" {
 		return output.UsageError("--suite and --task are mutually exclusive")
 	}
@@ -402,6 +498,9 @@ func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, c
 		}
 		s = loaded
 	}
+	if err := sel.apply(s); err != nil {
+		return err
+	}
 
 	effects := make([]cli.Effect, 0, len(s.Candidates)+1)
 	effects = append(effects, cli.Effect{
@@ -423,13 +522,17 @@ func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, c
 		})
 	}
 
+	planArgs := map[string]any{
+		"suite":  suitePath,
+		"task":   taskDesc,
+		"scorer": scorerStr,
+	}
+	if names := sel.selectedNames(s); names != nil {
+		planArgs["candidate"] = names
+	}
 	plan := cli.Plan{
-		Command: "ben run",
-		Args: map[string]any{
-			"suite":  suitePath,
-			"task":   taskDesc,
-			"scorer": scorerStr,
-		},
+		Command:     "ben run",
+		Args:        planArgs,
 		Effects:     effects,
 		GeneratedAt: time.Now().UTC(),
 	}
