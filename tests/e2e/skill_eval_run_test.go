@@ -73,8 +73,19 @@ type skillEvalRun struct {
 
 func runSkillEval(t *testing.T, suiteBody string, extra ...string) (skillEvalRun, string) {
 	t.Helper()
+	return runSkillEvalIn(t, t.TempDir(), suiteBody, nil, extra...)
+}
+
+// runSkillEvalIn runs the suite from dir, first writing files (relative path
+// to content) beside it, with a fake eva first on PATH.
+func runSkillEvalIn(t *testing.T, dir, suiteBody string, files map[string]string, extra ...string) (skillEvalRun, string) {
+	t.Helper()
 	ben := buildBen(t)
-	dir := t.TempDir()
+	for rel, body := range files {
+		p := filepath.Join(dir, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(body), 0o644))
+	}
 	bin := filepath.Join(dir, "bin")
 	require.NoError(t, os.MkdirAll(bin, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "eva"), []byte(fakeProseEva), 0o755))
