@@ -46,9 +46,54 @@ Taken from `--stats-json` only:
 
 `repeat-n` adds `runs`, `token_total_per_run`, `token_total_per_item`.
 
-`schema_match_rate` reflects what ibr's DOM simplifier exposes: attributes and nodes it drops
-(for example `data-testid`, `<relative-time datetime>`) cannot be extracted, so rows may be
-incomplete and score below 1.
+Pass `--value-attrs` (adapter: `--value-attrs` in the candidate cmd, or `value_attrs` input) to keep
+`datetime`, `value` and `data-*` attributes in ibr's DOM view. Without it, `<relative-time datetime>`
+is dropped and timestamps are lost. The setting, ibr commit (`--ibr-commit`, `BEN_IBR_COMMIT`),
+provider and model are recorded in each result's `config`. `map_skipped` reasons from ibr are
+reported per run and summed in `map_skip_reasons`.
+
+Safety flags: `--timeout-ms` (per ibr invocation, default 240000) and `--max-misses N` (abort before
+an ibr call once N cache misses, about one extract LLM call each, have occurred).
+Each ibr invocation also makes one task-parsing LLM call that is not counted in `cache.misses`.
+
+## Results (ibr 80ea421)
+
+ibr `80ea421`, Anthropic `claude-opus-5-5`, `--value-attrs`, DOM mode, 3 fixture pages, isolated
+cache per run. Committed baselines: `results/ibr-fixture-{cold,warm,repeat-5}.{json,md,html}`
+(latency and tokens are real measurements and vary run to run). The Playwright column is
+`examples/playwright/github_issues_multi_pages/results/fixture-baseline.json`.
+
+| Metric | Playwright | ibr cold | ibr warm | ibr repeat-5 (sum of 5) |
+|--------|-----------:|---------:|---------:|------------------------:|
+| items_count | 9 | 9 | 9 | 9 |
+| schema_match_rate | 1 | 1 | 1 | 1 |
+| token_input | 0 | 9879 | 7608 | 31229 |
+| token_output | 0 | 1863 | 1465 | 5877 |
+| token_total | 0 | 11742 | 9073 | 37106 |
+| map_created | 0 | 1 | 2 | 3 |
+| map_reused | 0 | 0 | 1 | 8 |
+| cache_hit_rate | 0 | 0 | 0.3333 | 0.5333 |
+| latency_ms | 0 (not recorded) | 30206 | 24591 | 110868 |
+
+All ibr items equal `fixtures/expected-items.json`. repeat-5 per run: 11744, 9033, 9069, 3630, 3630
+tokens (`token_total_per_run` 7421, `token_total_per_item` 825). Runs 4 and 5 reused all three maps.
+
+### Findings
+
+1. Without `--value-attrs` (ibr `93cadd2` and earlier), `<relative-time datetime>` and the state text
+   were dropped by the DOM simplifier: timestamps came back date-only or empty
+   (`schema_match_rate` 0.6667) and no page map was built (`map_created` 0, tokens 11163 cold).
+2. With `--value-attrs` on `93cadd2`, items were exact but still `map_created` 0: the array-valued
+   `labels` field could not be mapped, and the skip was silent (tokens 11539 cold).
+3. With `80ea421`, list-valued fields map and skips are reported (`map_skipped`). Map building is
+   model-dependent: cold built 1 of 3 maps (pages 2 and 3 skipped `ref_missing`: the model returned no
+   source refs); later passes built the rest. Reuse is therefore reached after 2 to 3 passes, not after one.
+4. Replay is not free. Every ibr invocation makes one LLM call to parse the task text
+   ("Parsing task description", about 1210 tokens per page). A fully warm pass (3 map hits, 0 extract
+   tokens) still costs 3630 tokens. Steady state is about 31% of a cold pass, not 0.
+5. Maps are keyed by URL, so each fixture page builds and reuses its own map.
+6. ibr hung once at browser launch (page 2 of a cold run, more than 5 minutes). The harness now kills
+   an invocation after a timeout (default 240 s, `--timeout-ms`).
 
 ## Tests
 
