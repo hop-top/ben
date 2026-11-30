@@ -1,0 +1,122 @@
+package e2e_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fakeProseEva stands in for eva's prose-assertion contract mode: an
+// assertion of the form "... contains 'X'" passes iff the --input file
+// contains X. Report JSON goes to stdout on pass, stderr + exit 1 on fail.
+const fakeProseEva = `#!/bin/sh
+c=""; i=""
+while [ $# -gt 0 ]; do
+  case "$1" in --contract) c="$2"; shift;; --input) i="$2"; shift;; esac
+  shift
+done
+pass=1; ev=""
+while IFS= read -r line; do
+  case "$line" in *"- "*) text="${line#*- }";; *) continue;; esac
+  needle=$(printf '%s' "$text" | sed -n "s/.*'\([^']*\)'.*/\1/p")
+  if grep -qF -- "$needle" "$i"; then p=true; s=1.0; r=null; else p=false; s=0.0; r='"missing"'; pass=0; fi
+  ev="$ev{\"name\":\"prose_assertion\",\"mode\":\"binary\",\"min_score\":1.0,\"score\":$s,\"passed\":$p,\"applicable\":true,\"reason\":$r,\"duration_ms\":1},"
+done < "$c"
+out="{\"contract\":\"ben-skill-eval\",\"passed\":$([ $pass = 1 ] && echo true || echo false),\"duration_ms\":1,\"evaluators\":[${ev%,}],\"skipped\":[],\"skipped_judge\":[],\"judge_tokens\":0,\"judge_cost_usd\":null}"
+if [ $pass = 1 ]; then echo "$out"; else echo "$out" >&2; exit 1; fi
+`
+
+// echoSkillSuite uses an argv-form cli "model" that echoes its prompt, so the
+// skill-state response contains the skill text and the control one does not.
+const echoSkillSuite = `
+kind: skill-eval
+name: echo-skill
+skill:
+  name: echo
+  version: v0.1.0
+  content: "RULEBOOK-MARKER"
+evals:
+  - id: 1
+    prompt: "do the thing"
+    trap: "model ignores the rules"
+    expected_output: "mentions the rulebook"
+    assertions:
+      - "response contains 'RULEBOOK-MARKER'"
+      - "response contains 'do the thing'"
+candidates:
+  - name: echoer
+    adapter: skill-prompt
+    inner: cli
+    cmd: echo
+    args: ["{{input.skill_prompt}}"]
+metrics: [accuracy]
+scorer:
+  strategy: single:accuracy:desc
+`
+
+type skillEvalRun struct {
+	Winner     *string `json:"winner"`
+	Candidates []struct {
+		Name      string             `json:"name"`
+		Metrics   map[string]float64 `json:"metrics"`
+		RawOutput string             `json:"raw_output"`
+		Error     string             `json:"error"`
+	} `json:"candidates"`
+}
+
+func runSkillEval(t *testing.T, suiteBody string, extra ...string) (skillEvalRun, string) {
+	t.Helper()
+	ben := buildBen(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	require.NoError(t, os.MkdirAll(bin, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "eva"), []byte(fakeProseEva), 0o755))
+	suite := filepath.Join(dir, "suite.yaml")
+	require.NoError(t, os.WriteFile(suite, []byte(suiteBody), 0o644))
+
+	args := append([]string{"run", "--suite", suite, "--format", "json"}, extra...)
+	cmd := exec.Command(ben, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"XDG_DATA_HOME="+filepath.Join(dir, "data"),
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var so, se bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &so, &se
+	require.NoError(t, cmd.Run(), se.String())
+	var r skillEvalRun
+	require.NoError(t, json.Unmarshal(so.Bytes(), &r), so.String())
+	return r, dir
+}
+
+func TestSkillEvalRun_MatrixCellsScoredViaEva(t *testing.T) {
+	r, _ := runSkillEval(t, echoSkillSuite)
+	require.Len(t, r.Candidates, 2)
+	byName := map[string]float64{}
+	for _, c := range r.Candidates {
+		assert.Empty(t, c.Error)
+		byName[c.Name] = c.Metrics["accuracy"]
+	}
+	// skill: response echoes marker + prompt = 2/2; control: prompt only = 1/2.
+	assert.InDelta(t, 1.0, byName["echoer/skill"], 1e-9)
+	assert.InDelta(t, 0.5, byName["echoer/control"], 1e-9)
+	require.NotNil(t, r.Winner)
+	assert.Equal(t, "echoer/skill", *r.Winner)
+	for _, c := range r.Candidates {
+		if c.Name == "echoer/control" {
+			assert.True(t, strings.Contains(c.RawOutput, `"verdict":"fail"`), "detail kept in raw_output")
+		}
+	}
+}
+
+func TestSkillEvalRun_CandidateFilterSelectsCell(t *testing.T) {
+	r, _ := runSkillEval(t, echoSkillSuite, "--candidate", "echoer/control")
+	require.Len(t, r.Candidates, 1)
+	assert.Equal(t, "echoer/control", r.Candidates[0].Name)
+}

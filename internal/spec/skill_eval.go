@@ -147,6 +147,13 @@ func (s *Spec) validateSkillEval() error {
 			ids[a.ID] = true
 		}
 	}
+	// Defaults: a skill-eval suite is scored on accuracy, higher is better.
+	if s.Scorer.Strategy == "" {
+		s.Scorer.Strategy = "single:accuracy:desc"
+	}
+	if len(s.Metrics) == 0 {
+		s.Metrics = []string{"accuracy", "latency_ms"}
+	}
 	for _, c := range s.Candidates {
 		if c.Adapter != AdapterSkillPrompt {
 			return fmt.Errorf("candidate %q: kind skill-eval needs adapter skill-prompt, got %q", c.Name, c.Adapter)
