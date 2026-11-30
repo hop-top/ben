@@ -1,32 +1,33 @@
 name: release-please
 
+# Calls the shared hop-top/.github release-please workflow: per-branch
+# concurrency guard, release-bot App token (release PRs authored by
+# release-bot[bot] trigger downstream workflows and sidestep the CODEOWNERS
+# self-approval block on the manifest), config check. GITHUB_TOKEN stays
+# read-only. Labels come from the config.
+#
+# ben releases from main only, with the config's `versioning: prerelease`
+# counter (alpha.N). The target-versioning extension
+# (`versioning-extension: true`) is NOT enabled: it needs a `target` config
+# and a next/main branch model, which ben does not use.
+#
+# Pin: full commit SHA of a hop-top/.github release, version in a trailing
+# comment. Dependabot does not bump it; move it by hand.
+
 on:
   push:
     branches: [main]
   workflow_dispatch: {}
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   release-please:
-    runs-on: ubuntu-latest
-    steps:
-      # Mint a short-lived installation token from the hop-top
-      # release-bot GitHub App so the release PRs are opened by
-      # `release-bot[bot]` rather than the human owner — sidesteps
-      # the CODEOWNERS self-approval block on
-      # `.release-please-manifest.json` and avoids the long-lived-PAT
-      # delivery quirks that have bitten fresh repos.
-      - uses: actions/create-github-app-token@v1
-        id: app-token
-        with:
-          app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-
-      - uses: googleapis/release-please-action@v4
-        with:
-          config-file: .github/release-please-config.json
-          manifest-file: .github/.release-please-manifest.json
-          token: ${{ steps.app-token.outputs.token }}
+    uses: hop-top/.github/.github/workflows/release-please-on-push.yml@044306326b92a863a2b3e887b391fde08e51e40c # v0.21.0
+    secrets:
+      RELEASE_BOT_APP_ID: ${{ secrets.RELEASE_BOT_APP_ID }}
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+    with:
+      config-file: .github/release-please-config.json
+      manifest-file: .github/.release-please-manifest.json
