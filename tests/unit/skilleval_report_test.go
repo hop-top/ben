@@ -136,3 +136,7 @@ func TestSkillEvalReport_QuoteTruncated(t *testing.T) {
 	assert.Contains(t, md, strings.Repeat("x", 400)+"…")
 	assert.NotContains(t, md, strings.Repeat("x", 401))
 }
+
+func specEval(id string) spec.EvalCase {
+	return spec.EvalCase{ID: id, Prompt: "p", Assertions: []spec.Assertion{{ID: id + ".1", Text: "t"}}}
+}

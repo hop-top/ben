@@ -50,7 +50,7 @@ const (
 	// regression gate (exit 4 BEN_REGRESSION); `ben compare --baseline`.
 	//
 	// 1.6 → 1.7: additive — `ben run --evals-dir <dir>` flag (kind:
-	// skill-eval suites); writes EVALUATIONS.md.
+	// skill-eval suites); writes EVALUATIONS.md and evals.lock.json.
 	schemaVersion = "1.7"
 )
 

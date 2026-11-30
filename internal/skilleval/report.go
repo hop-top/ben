@@ -19,9 +19,11 @@ const quoteMax = 400
 // repeated runs diff cleanly.
 type Report struct {
 	Suite string
-	Skill spec.Skill // Content cleared: only name/version are reported
-	Evals []spec.EvalCase
-	Cells []*Cell
+	Skill spec.Skill // Content/File cleared: only name/version are reported
+	// SkillText is the injected skill content; the lock pins it by hash.
+	SkillText string
+	Evals     []spec.EvalCase
+	Cells     []*Cell
 }
 
 // NewReport assembles a Report from the suite and a finished run. Cells follow
@@ -33,6 +35,7 @@ func NewReport(s *spec.Spec, r *run.Run) (*Report, error) {
 		return nil, fmt.Errorf("skill-eval report: suite %q has no skill block", s.Name)
 	}
 	rep := &Report{Suite: s.Name, Skill: *s.Skill, Evals: s.Evals}
+	rep.SkillText = s.Skill.Content
 	rep.Skill.Content, rep.Skill.File = "", ""
 	byName := make(map[string]run.CandidateResult, len(r.Candidates))
 	for _, c := range r.Candidates {

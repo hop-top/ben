@@ -131,6 +131,11 @@ func TestSkillEvalRun_EvalsDirWritesReport(t *testing.T) {
 	assert.Contains(t, s, "| echoer/skill | echoer/control |")
 	assert.Contains(t, s, "| 1.1 | response contains 'RULEBOOK-MARKER' | ✓ | ✗ missing |")
 	assert.Contains(t, s, "> do the thing")
+
+	lock, err := os.ReadFile(filepath.Join(dir, "out", "evals.lock.json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(lock), `"lock_version": 1`)
+	assert.Contains(t, string(lock), `"candidate": "echoer/control"`)
 }
 
 func TestSkillEvalRun_EvalsDirRejectedForBenchmarkKind(t *testing.T) {
