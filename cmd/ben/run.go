@@ -20,6 +20,7 @@ import (
 	"hop.top/ben/internal/scorer"
 	"hop.top/ben/internal/spec"
 	"hop.top/ben/internal/storage"
+	"hop.top/ben/internal/version"
 	"hop.top/kit/go/console/cli"
 	"hop.top/kit/go/console/output"
 	"hop.top/kit/go/console/progress"
@@ -323,7 +324,7 @@ func runBenchmark(
 		Winner:     winner,
 		Metadata: run.Metadata{
 			Host:       hostname,
-			BenVersion: "0.1.0",
+			BenVersion: version.String(),
 		},
 	}
 
