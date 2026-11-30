@@ -75,7 +75,7 @@ to identify duplicates.`,
 				return err
 			}
 			if cli.IsDryRun(cmd) {
-				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr, sel)
+				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr, sel, rf)
 			}
 			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel, order)
 		},
@@ -515,7 +515,10 @@ func runBenchmark(
 // invoking adapters or persisting results. The plan lists each
 // candidate as a "create" effect on the run record. The actual run-id
 // is not generated during dry-run since no run is recorded.
-func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, candidates, metricList []string, scorerStr string, sel candidateSelection) error {
+func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, candidates, metricList []string, scorerStr string, sel candidateSelection, rf repeatFlags) error {
+	if rf.repeat != nil && *rf.repeat < 1 {
+		return output.UsageError("--repeat must be >= 1")
+	}
 	if suitePath != "" && taskDesc != "" {
 		return output.UsageError("--suite and --task are mutually exclusive")
 	}
@@ -548,6 +551,14 @@ func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, c
 	if err := sel.apply(s); err != nil {
 		return err
 	}
+	if err := rf.apply(s); err != nil {
+		return err
+	}
+	repeat, warmup := max(s.Repeat, 1), s.Warmup
+	aggregate := s.Aggregate
+	if aggregate == "" {
+		aggregate = "mean"
+	}
 
 	effects := make([]cli.Effect, 0, len(s.Candidates)+1)
 	effects = append(effects, cli.Effect{
@@ -565,7 +576,8 @@ func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, c
 			Kind:       "execute",
 			Target:     fmt.Sprintf("candidate/%s", c.Name),
 			Reversible: true,
-			Detail:     fmt.Sprintf("adapter=%s cmd=%q", adapterName, c.Cmd),
+			Detail: fmt.Sprintf("adapter=%s cmd=%q executions=%d (warmup=%d + repeat=%d)",
+				adapterName, c.Cmd, warmup+repeat, warmup, repeat),
 		})
 	}
 
@@ -573,6 +585,10 @@ func runDryRun(cmd *cobra.Command, v *viper.Viper, suitePath, taskDesc string, c
 		"suite":  suitePath,
 		"task":   taskDesc,
 		"scorer": scorerStr,
+		// Effective values (flags override suite), as ben run records them.
+		"repeat":    repeat,
+		"warmup":    warmup,
+		"aggregate": aggregate,
 	}
 	if names := sel.selectedNames(s); names != nil {
 		planArgs["candidate"] = names

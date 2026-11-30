@@ -141,3 +141,42 @@ func TestRun_UnquotedColonHint(t *testing.T) {
 	assert.Contains(t, env.Message, "mapping values are not allowed in this context", "original yaml message kept")
 	assert.Contains(t, env.SuggestedFix, `cmd: "echo foo: bar"`)
 }
+
+func TestRun_DryRunReflectsRepeatWarmup(t *testing.T) {
+	out, se, err := runFilter(t, "--suite", "@suite", "--dry-run", "--quiet",
+		"--repeat", "3", "--warmup", "2", "--aggregate", "median")
+	require.NoError(t, err, "stdout=%s stderr=%s", out, se)
+	var plan struct {
+		Args    map[string]any `json:"args"`
+		Effects []struct {
+			Target string `json:"target"`
+			Detail string `json:"detail"`
+		} `json:"effects"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &plan), out)
+	assert.EqualValues(t, 3, plan.Args["repeat"])
+	assert.EqualValues(t, 2, plan.Args["warmup"])
+	assert.Equal(t, "median", plan.Args["aggregate"])
+	var exec int
+	for _, e := range plan.Effects {
+		if strings.HasPrefix(e.Target, "candidate/") {
+			exec++
+			assert.Contains(t, e.Detail, "executions=5 (warmup=2 + repeat=3)")
+		}
+	}
+	assert.Equal(t, 3, exec, "candidates are not expanded per execution")
+
+	// Defaults: repeat 1, warmup 0, aggregate mean.
+	out, se, err = runFilter(t, "--suite", "@suite", "--dry-run", "--quiet")
+	require.NoError(t, err, "stdout=%s stderr=%s", out, se)
+	require.NoError(t, json.Unmarshal([]byte(out), &plan), out)
+	assert.EqualValues(t, 1, plan.Args["repeat"])
+	assert.EqualValues(t, 0, plan.Args["warmup"])
+	assert.Equal(t, "mean", plan.Args["aggregate"])
+}
+
+func TestRun_DryRunRejectsBadRepeat(t *testing.T) {
+	out, se, err := runFilter(t, "--suite", "@suite", "--dry-run", "--quiet", "--repeat", "0")
+	require.Error(t, err)
+	assert.Contains(t, out+se, "--repeat must be >= 1")
+}
