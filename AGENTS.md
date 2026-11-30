@@ -13,7 +13,7 @@ ben satisfies `~/.ops/docs/cli-conventions-with-kit.md` —
 annotations), §8.6 (delegation policy + `--confirm` / `--max-ops` /
 `--policy` globals), §10 (group taxonomy in `--help`), and §13
 (capability manifest + schema-version contract; current
-`schemaVersion: 1.5`).
+`schemaVersion: 1.6`).
 
 Introspect at runtime:
 
@@ -54,8 +54,13 @@ Ben-specific codes (defined in `internal/clierr`):
 
 - `BEN_NO_RUN` — run id not in local store. Exit 3 (NOT_FOUND).
 - `BEN_NO_SUITE` — suite name not registered. Exit 3 (NOT_FOUND).
-- `BEN_REGRESSION` — `ben compare --fail-on-regression` gate failed.
-  Exit 4 (CONFLICT).
+- `BEN_REGRESSION` — `ben compare --fail-on-regression` gate failed, or
+  `ben run --fail-on` gate failed. Exit 4 (CONFLICT). `ben run` persists
+  and reports the run first, then gates; the message names the first
+  offending candidate and metric. Bad `--fail-on` expression, unknown
+  metric, `metric:slack` without `--baseline`: USAGE, exit 2, before any
+  candidate runs. Unknown `--baseline` id: `BEN_NO_RUN`. Baseline sharing
+  no candidate with the run: `BEN_NO_COMMON_CANDIDATES`.
 - `BEN_NO_COMMON_CANDIDATES` — `ben compare` on two runs sharing no
   candidate name. Exit 2 (USAGE).
 - `BEN_YAML_UNQUOTED_COLON` — suite YAML has an unquoted value
@@ -142,7 +147,7 @@ builds inject via `-X hop.top/ben/internal/version.Version=<semver>`
 from goreleaser. Value carries no leading `v`; kit's `--version`
 template prepends one. Agents that depend
 on a specific ben version can capability-negotiate via
-`ben spec --version` (returns the schemaVersion, currently `1.5`).
+`ben spec --version` (returns the schemaVersion, currently `1.6`).
 
 ## Delegation safety (§8.6)
 

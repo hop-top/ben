@@ -62,12 +62,17 @@ func compareCmd(v *viper.Viper) *cobra.Command {
 		thresholdKV      map[string]string
 		directionKV      map[string]string
 		strictCandidates bool
+		baseline         string
 	)
 	cmd := &cobra.Command{
-		Use:   "compare <run-a> <run-b>",
+		Use:   "compare <run-a> <run-b> | compare --baseline <run-a> <run-b>",
 		Short: "Compare two runs side-by-side",
 		Long: `Compare two benchmark runs and surface per-candidate score
 deltas. Useful for spotting regressions between iterations.
+
+--baseline <run-a> names run-a explicitly: "compare --baseline X Y" is
+"compare X Y". Give exactly one positional (run-b) with it; two
+positionals alongside --baseline is a usage error.
 
 Regression gate: with --fail-on-regression, run-a is treated as the
 baseline and run-b as the candidate. Each --threshold metric is checked
@@ -85,7 +90,21 @@ ben run --candidate) are dropped with a stderr warning (suppressed by
 --format json|yaml. No shared candidate is an error (BEN_NO_COMMON_CANDIDATES,
 exit 2). --strict-candidates compares run-a's candidates as-is, so one
 absent from run-b fails the gate.`,
-		Args: cobra.ExactArgs(2),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("baseline") {
+				if len(args) != 1 {
+					return output.UsageError(fmt.Sprintf("--baseline takes the place of <run-a>: give exactly one positional <run-b>, got %d", len(args)))
+				}
+				if strings.TrimSpace(baseline) == "" {
+					return output.UsageError("--baseline requires a run id")
+				}
+				return nil
+			}
+			if len(args) != 2 {
+				return output.UsageError(fmt.Sprintf("accepts 2 arg(s) <run-a> <run-b> (or --baseline <run-a> <run-b>), received %d", len(args)))
+			}
+			return nil
+		},
 		Annotations: map[string]string{
 			"kit/side-effect":    "read",
 			"kit/idempotent":     "yes",
@@ -102,7 +121,13 @@ absent from run-b fails the gate.`,
 			} else if len(thresholdKV) > 0 || len(directionKV) > 0 {
 				return output.UsageError("--threshold/--direction require --fail-on-regression")
 			}
-			return compareRuns(cmd.Context(), v, args[0], args[1], gs, strictCandidates)
+			idA, idB := "", ""
+			if cmd.Flags().Changed("baseline") {
+				idA, idB = baseline, args[0]
+			} else {
+				idA, idB = args[0], args[1]
+			}
+			return compareRuns(cmd.Context(), v, idA, idB, gs, strictCandidates)
 		},
 	}
 	f := cmd.Flags()
@@ -110,6 +135,7 @@ absent from run-b fails the gate.`,
 	f.StringToStringVar(&thresholdKV, "threshold", nil, "Per-metric allowed slack: metric=delta (repeatable, comma-separated)")
 	f.StringToStringVar(&directionKV, "direction", nil, "Per-metric improvement direction: metric=min|max (default: min for latency_ms/cost_usd, max otherwise)")
 	f.BoolVar(&strictCandidates, "strict-candidates", false, "Compare run-a's candidates as-is: one absent from run-b fails the gate (default: compare the intersection only)")
+	f.StringVar(&baseline, "baseline", "", "Run id to use as run-a (baseline); then give only <run-b> as positional")
 	return cmd
 }
 
@@ -131,17 +157,28 @@ func parseGateSpec(thresholds, directions map[string]string) (*run.GateSpec, err
 		}
 		spec.Thresholds[m] = f
 	}
+	dirs, err := parseDirections(directions)
+	if err != nil {
+		return nil, err
+	}
+	spec.Directions = dirs
+	return spec, nil
+}
+
+// parseDirections converts --direction metric=min|max pairs.
+func parseDirections(directions map[string]string) (map[string]run.Direction, error) {
+	out := map[string]run.Direction{}
 	for m, raw := range directions {
 		switch raw {
 		case "min":
-			spec.Directions[m] = run.DirectionMin
+			out[m] = run.DirectionMin
 		case "max":
-			spec.Directions[m] = run.DirectionMax
+			out[m] = run.DirectionMax
 		default:
 			return nil, output.UsageError(fmt.Sprintf("--direction %s=%s: direction must be min or max", m, raw))
 		}
 	}
-	return spec, nil
+	return out, nil
 }
 
 func compareRuns(ctx context.Context, v *viper.Viper, idA, idB string, gs *run.GateSpec, strict bool) error {

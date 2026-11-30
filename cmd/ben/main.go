@@ -45,7 +45,10 @@ const (
 	//
 	// 1.4 → 1.5: additive — `ben run --order rank|suite` flag; results
 	// default to rank order as before.
-	schemaVersion = "1.5"
+	//
+	// 1.5 → 1.6: additive — `ben run --fail-on/--baseline/--direction`
+	// regression gate (exit 4 BEN_REGRESSION); `ben compare --baseline`.
+	schemaVersion = "1.6"
 )
 
 // commandGroups maps a top-level command name to its kit group ID.

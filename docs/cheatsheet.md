@@ -231,11 +231,27 @@ ben show <run-id> --format json
 
 ---
 
+## Regression gate (exit 4, BEN_REGRESSION)
+
+```bash
+ben run ... --fail-on 'accuracy<0.9' --fail-on 'latency_ms>500'   # absolute, fails when true
+ben run ... --baseline <run-id> --fail-on 'accuracy:-0.05'        # worse than baseline by > 0.05
+ben run ... --baseline <run-id> --fail-on 'latency_ms:+50'        # sign = worse direction
+ben run ... --dry-run --fail-on ...                               # validate only
+ben compare --fail-on-regression --threshold accuracy=0.05 <a> <b>
+```
+
+Ops: `< <= > >= == !=`. Run is persisted before the gate decides.
+Bad expression / unknown metric / `metric:slack` without `--baseline`: exit 2.
+
+---
+
 ## Compare (Two Runs)
 
 ```bash
 ben compare <run-id-a> <run-id-b>
 ben compare <run-id-a> <run-id-b> --format json
+ben compare --baseline <run-id-a> <run-id-b>   # same as positional run-a
 ```
 
 Shows per-candidate, per-metric delta (B − A) and winner in each run.
