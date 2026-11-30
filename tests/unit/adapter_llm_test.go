@@ -152,3 +152,29 @@ func TestLLM_OpenAISuccess(t *testing.T) {
 	require.NotNil(t, r.Metadata)
 	assert.Equal(t, 5, r.Metadata["input_tokens"])
 }
+
+// Models with extended thinking return a thinking block before the text
+// block; the response is the concatenated text blocks, not content[0].
+func TestLLM_AnthropicSkipsNonTextBlocks(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"content": []map[string]any{
+				{"type": "thinking", "thinking": "hmm", "signature": "sig"},
+				{"type": "text", "text": "feat/oauth-login"},
+				{"type": "text", "text": " done"},
+			},
+			"usage": map[string]any{"input_tokens": 3, "output_tokens": 5},
+		})
+	}))
+	defer srv.Close()
+
+	t.Setenv("ANTHROPIC_API_KEY", "test-key")
+
+	a := newTestLLMAdapter(srv.URL, "")
+	c := spec.Candidate{Name: "claude-opus-5-5", Adapter: "llm", Model: "claude-opus-5-5"}
+	r, err := a.Run(context.Background(), c, map[string]string{"prompt": "branch?"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "feat/oauth-login done", r.Output)
+}

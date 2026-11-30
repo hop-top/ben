@@ -169,10 +169,18 @@ func (a *LLMAdapter) callAnthropic(ctx context.Context, model, prompt string) (s
 		return "", 0, 0, fmt.Errorf("llm: anthropic API error: %s", msg)
 	}
 
-	if len(ar.Content) == 0 {
+	// Concatenate text blocks only: thinking-capable models lead with a
+	// thinking block whose text field is empty.
+	var sb strings.Builder
+	for _, b := range ar.Content {
+		if b.Type == "text" {
+			sb.WriteString(b.Text)
+		}
+	}
+	if sb.Len() == 0 {
 		return "", 0, 0, fmt.Errorf("llm: anthropic: empty content")
 	}
-	return ar.Content[0].Text, ar.Usage.InputTokens, ar.Usage.OutputTokens, nil
+	return sb.String(), ar.Usage.InputTokens, ar.Usage.OutputTokens, nil
 }
 
 // ---- OpenAI ----
