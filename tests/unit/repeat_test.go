@@ -170,7 +170,12 @@ func TestRunJSON_OldShapeDecodes(t *testing.T) {
 	assert.Equal(t, 5.0, r.Candidates[0].Metrics["latency_ms"])
 	assert.Nil(t, r.Candidates[0].MetricStats)
 	b, _ := json.Marshal(r)
-	assert.NotContains(t, string(b), "warmup")
+	// Old results lack warmup/repeat: they decode to 0, and new encodes
+	// always carry both.
+	assert.Zero(t, r.Warmup)
+	assert.Zero(t, r.Repeat)
+	assert.Contains(t, string(b), `"warmup":0`)
+	assert.Contains(t, string(b), `"repeat":0`)
 	assert.NotContains(t, string(b), "aggregate")
 }
 

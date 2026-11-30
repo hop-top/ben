@@ -413,6 +413,7 @@ func runBenchmark(
 			Weights:  s.Scorer.Weights,
 		},
 		Warmup:     s.Warmup,
+		Repeat:     max(s.Repeat, 1),
 		Aggregate:  s.Aggregate,
 		Candidates: candidates2,
 		Winner:     winner,
