@@ -121,6 +121,11 @@ func verdictFrom(as ProseAssertion, r *evaContractReport, i int) ProseVerdict {
 	if e.Reason != nil {
 		v.Reason = *e.Reason
 	}
+	// eva scores a judge infra failure (unsupported param, endpoint down,
+	// auth) as a failed check; it says nothing about the response.
+	if !v.Passed && v.Applicable && strings.HasPrefix(v.Reason, "judge error:") {
+		v.Skipped = true
+	}
 	return v
 }
 

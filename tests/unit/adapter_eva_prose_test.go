@@ -13,7 +13,8 @@ import (
 )
 
 // proseFakeEva emulates `eva run --contract C --input I [--prompt P] --format json`.
-// Assertions whose text contains FAILME fail, SKIPME land in skipped_judge,
+// Assertions whose text contains FAILME fail, JUDGEERR fail with eva's
+// "judge error:" infra reason, SKIPME land in skipped_judge,
 // NAME is n/a. Args are logged to $REC. JSON goes to stdout on pass and to
 // stderr (exit 1) on fail, as real eva does.
 const proseFakeEva = `
@@ -38,6 +39,7 @@ while IFS= read -r line; do
   esac
   case "$text" in
     *SKIPME*) sk="$sk\"prose_assertion: no judge configured\","; continue;;
+    *JUDGEERR*) p=false; s=0.0; r="\"judge error: UnsupportedParamsError: bad param\""; pass=0;;
     *FAILME*) p=false; s=0.0; r="\"nope\""; pass=0;;
     *NAME*) p=true; s=1.0; r="\"n/a\""; ap=false;;
     *) p=true; s=1.0; r=null;;
@@ -166,4 +168,20 @@ func splitLines(s string) []string {
 		out = append(out, cur)
 	}
 	return out
+}
+
+// eva reports a judge infra failure (unsupported param, endpoint down) as a
+// failed check with a "judge error:" reason. That is not a model failure:
+// ben records a skip so accuracy is not dragged down.
+func TestEvaProse_JudgeErrorIsSkip(t *testing.T) {
+	defer withPath(t, fakeEva(t, proseFakeEva))()
+	vs, err := adapter.NewEva().EvaluateProse(context.Background(), "p", "r",
+		[]adapter.ProseAssertion{{ID: "a", Text: "ok"}, {ID: "b", Text: "JUDGEERR x"}, {ID: "c", Text: "FAILME y"}})
+	require.NoError(t, err)
+	require.Len(t, vs, 3)
+	assert.True(t, vs[0].Passed)
+	assert.True(t, vs[1].Skipped)
+	assert.Contains(t, vs[1].Reason, "judge error:")
+	assert.False(t, vs[2].Skipped, "a plain failed check stays a fail")
+	assert.False(t, vs[2].Passed)
 }
