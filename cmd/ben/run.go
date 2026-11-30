@@ -19,6 +19,7 @@ import (
 	"hop.top/ben/internal/reporter"
 	"hop.top/ben/internal/run"
 	"hop.top/ben/internal/scorer"
+	"hop.top/ben/internal/skilleval"
 	"hop.top/ben/internal/spec"
 	"hop.top/ben/internal/storage"
 	"hop.top/ben/internal/version"
@@ -365,6 +366,11 @@ func runBenchmark(
 		adpt, ok := resolveAdapter(c.Adapter, cliAdapter, registry)
 		if !ok {
 			return fmt.Errorf("unknown adapter %q for candidate %q", c.Adapter, c.Name)
+		}
+		if s.EffectiveKind() == spec.KindSkillEval {
+			// One cell = every eval case through the model adapter, each
+			// response scored by eva's prose-assertion evaluator.
+			adpt = &skilleval.Runner{Spec: s, Model: adpt, Eval: adapter.NewEva()}
 		}
 
 		oc := bench.Measure(ctx, adpt, c, s.Task.Input, metricsToCollect, bench.Options{
