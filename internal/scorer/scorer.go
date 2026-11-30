@@ -23,6 +23,10 @@ type ScoredResult struct {
 	CandidateResult
 	Score float64
 	Rank  int
+	// MissingMetrics lists weighted metrics the candidate did not report
+	// (sorted). Non-empty under "weighted" means the candidate is incomplete:
+	// it ranks after all complete ones with Score 0.
+	MissingMetrics []string
 }
 
 // Scorer ranks a slice of CandidateResult values.
@@ -46,7 +50,9 @@ type Scorer interface {
 //   - "single:<metric>:asc"   — explicit ascending, overriding the metric's direction
 //   - "single:<metric>:desc"  — explicit descending, overriding the metric's direction
 //   - "weighted"              — min-max normalise each metric (inverted for
-//     lower-is-better ones so 1 is always best), weighted sum, rank descending
+//     lower-is-better ones so 1 is always best), weighted sum, rank descending.
+//     A candidate missing any weighted metric ranks after all complete ones
+//     (input order among them) and is left out of normalisation
 //   - "raw"                   — no ranking; all ranks 0, all scores 0
 //
 // Direction comes from metrics.DirectionOf; undeclared metrics are
@@ -152,51 +158,77 @@ func (s *weightedScorer) Score(candidates []CandidateResult) []ScoredResult {
 		return nil
 	}
 
-	// Collect min/max per metric across all candidates.
-	type minmax struct{ min, max float64 }
-	ranges := map[string]minmax{}
-	for name := range s.weights {
-		mn, mx := candidates[0].Metrics[name], candidates[0].Metrics[name]
-		for _, c := range candidates[1:] {
-			v := c.Metrics[name]
-			if v < mn {
-				mn = v
-			}
-			if v > mx {
-				mx = v
-			}
-		}
-		ranges[name] = minmax{mn, mx}
-	}
-
-	// Compute weighted score for each candidate.
-	out := make([]ScoredResult, len(candidates))
+	names := make([]string, 0, len(s.weights))
 	totalWeight := 0.0
-	for _, w := range s.weights {
+	for name, w := range s.weights {
+		names = append(names, name)
 		totalWeight += w
 	}
+	sort.Strings(names)
 
+	// A candidate missing any weighted metric is incomplete: it cannot be
+	// compared fairly, so it is excluded from normalisation and ranks after
+	// every complete candidate (mirrors single's missing-metric handling).
+	out := make([]ScoredResult, len(candidates))
+	var complete []int
 	for i, c := range candidates {
+		out[i] = ScoredResult{CandidateResult: c}
+		for _, name := range names {
+			if _, ok := c.Metrics[name]; !ok {
+				out[i].MissingMetrics = append(out[i].MissingMetrics, name)
+			}
+		}
+		if len(out[i].MissingMetrics) == 0 {
+			complete = append(complete, i)
+		}
+	}
+
+	// Min/max per metric across complete candidates only.
+	type minmax struct{ min, max float64 }
+	ranges := map[string]minmax{}
+	for _, name := range names {
+		var r minmax
+		for k, i := range complete {
+			v := candidates[i].Metrics[name]
+			if k == 0 || v < r.min {
+				r.min = v
+			}
+			if k == 0 || v > r.max {
+				r.max = v
+			}
+		}
+		ranges[name] = r
+	}
+
+	for _, i := range complete {
 		var score float64
-		for name, w := range s.weights {
+		for _, name := range names {
 			r := ranges[name]
 			var norm float64
 			if r.max == r.min {
-				// All candidates tied on this metric — contribute 0.5 (neutral).
+				// All complete candidates tied on this metric: neutral 0.5.
 				norm = 0.5
 			} else {
-				norm = (c.Metrics[name] - r.min) / (r.max - r.min)
+				norm = (candidates[i].Metrics[name] - r.min) / (r.max - r.min)
 				if metrics.DirectionOf(name) == metrics.LowerIsBetter {
 					norm = 1 - norm
 				}
 			}
-			score += (w / totalWeight) * norm
+			score += (s.weights[name] / totalWeight) * norm
 		}
-		out[i] = ScoredResult{CandidateResult: c, Score: score}
+		out[i].Score = score
 	}
 
-	// Stable sort descending by score (higher = better).
+	// Stable sort: complete before incomplete; complete by score descending;
+	// incomplete keep input order, score 0 (like single's missing candidates).
 	sort.SliceStable(out, func(i, j int) bool {
+		ci, cj := len(out[i].MissingMetrics) == 0, len(out[j].MissingMetrics) == 0
+		if ci != cj {
+			return ci
+		}
+		if !ci {
+			return false
+		}
 		return out[i].Score > out[j].Score
 	})
 

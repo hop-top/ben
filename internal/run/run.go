@@ -32,6 +32,10 @@ type CandidateResult struct {
 	// figures cover only the cases that ran, so no accuracy-style metric
 	// is recorded for it: it ranks last and fails any gate on them.
 	// StopReason and NotRun (cases not run) accompany it.
+	// MissingMetrics lists weighted metrics the candidate did not report;
+	// such a candidate ranks after every complete one.
+	MissingMetrics []string `json:"missing_metrics,omitempty"`
+
 	StoppedEarly bool   `json:"stopped_early,omitempty"`
 	StopReason   string `json:"stop_reason,omitempty"`
 	NotRun       int    `json:"not_run,omitempty"`
