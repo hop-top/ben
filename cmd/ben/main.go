@@ -48,7 +48,10 @@ const (
 	//
 	// 1.5 → 1.6: additive — `ben run --fail-on/--baseline/--direction`
 	// regression gate (exit 4 BEN_REGRESSION); `ben compare --baseline`.
-	schemaVersion = "1.6"
+	//
+	// 1.6 → 1.7: additive — `ben run --evals-dir <dir>` flag (kind:
+	// skill-eval suites); writes EVALUATIONS.md.
+	schemaVersion = "1.7"
 )
 
 // commandGroups maps a top-level command name to its kit group ID.

@@ -13,7 +13,7 @@ ben satisfies `~/.ops/docs/cli-conventions-with-kit.md` —
 annotations), §8.6 (delegation policy + `--confirm` / `--max-ops` /
 `--policy` globals), §10 (group taxonomy in `--help`), and §13
 (capability manifest + schema-version contract; current
-`schemaVersion: 1.6`).
+`schemaVersion: 1.7`).
 
 Introspect at runtime:
 
@@ -147,7 +147,7 @@ builds inject via `-X hop.top/ben/internal/version.Version=<semver>`
 from goreleaser. Value carries no leading `v`; kit's `--version`
 template prepends one. Agents that depend
 on a specific ben version can capability-negotiate via
-`ben spec --version` (returns the schemaVersion, currently `1.6`).
+`ben spec --version` (returns the schemaVersion, currently `1.7`).
 
 ## Delegation safety (§8.6)
 
