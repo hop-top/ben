@@ -238,6 +238,13 @@ ben compare <run-id-a> <run-id-b> --format json
 
 Shows per-candidate, per-metric delta (B − A) and winner in each run.
 
+Only candidates present in both runs are compared and gated (e.g. a full run
+vs. one made with `--candidate`). Dropped candidates warn on stderr
+(`--quiet` suppresses) and appear as `dropped_candidates` (`only_in_a`,
+`only_in_b`) plus `filters_differ` in `--format json|yaml`. No shared
+candidate: `BEN_NO_COMMON_CANDIDATES`, exit code 2. `--strict-candidates`
+keeps the old behavior: a run-a candidate absent from run-b fails the gate.
+
 ---
 
 ## Dry-run

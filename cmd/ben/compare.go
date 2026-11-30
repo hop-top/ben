@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -41,6 +42,18 @@ type compareDiff struct {
 	WinnerB    string          `json:"winner_b" yaml:"winner_b"`
 	Candidates []candidateDiff `json:"candidates" yaml:"candidates"`
 	Gate       *run.GateResult `json:"gate,omitempty" yaml:"gate,omitempty"`
+	// FiltersDiffer is true when the runs' metadata.candidates_filter
+	// differ; omitted otherwise.
+	FiltersDiffer bool `json:"filters_differ,omitempty" yaml:"filters_differ,omitempty"`
+	// Dropped lists candidates excluded from the comparison because they
+	// exist in only one run; omitted when none were dropped.
+	Dropped *droppedCandidates `json:"dropped_candidates,omitempty" yaml:"dropped_candidates,omitempty"`
+}
+
+// droppedCandidates names candidates present in only one of the two runs.
+type droppedCandidates struct {
+	OnlyInA []string `json:"only_in_a" yaml:"only_in_a"`
+	OnlyInB []string `json:"only_in_b" yaml:"only_in_b"`
 }
 
 func compareCmd(v *viper.Viper) *cobra.Command {
@@ -48,6 +61,7 @@ func compareCmd(v *viper.Viper) *cobra.Command {
 		failOnRegression bool
 		thresholdKV      map[string]string
 		directionKV      map[string]string
+		strictCandidates bool
 	)
 	cmd := &cobra.Command{
 		Use:   "compare <run-a> <run-b>",
@@ -61,8 +75,16 @@ per candidate; movement in the WORSE direction beyond the threshold is a
 regression and the command exits 4 (BEN_REGRESSION). Directions default
 to lower-is-better for latency_ms and cost_usd, higher-is-better for
 everything else; override per metric with --direction. A metric or
-candidate missing on either side also fails the gate — a gate that
-cannot see a metric must not pass it.`,
+metric missing on either side also fails the gate — a gate that
+cannot see a metric must not pass it.
+
+Partial runs: only candidates present in BOTH runs are compared and
+gated. Candidates on one side only (e.g. a full run vs. one filtered with
+ben run --candidate) are dropped with a stderr warning (suppressed by
+--quiet) and reported as dropped_candidates / filters_differ under
+--format json|yaml. No shared candidate is an error (BEN_NO_COMMON_CANDIDATES,
+exit 2). --strict-candidates compares run-a's candidates as-is, so one
+absent from run-b fails the gate.`,
 		Args: cobra.ExactArgs(2),
 		Annotations: map[string]string{
 			"kit/side-effect":    "read",
@@ -80,13 +102,14 @@ cannot see a metric must not pass it.`,
 			} else if len(thresholdKV) > 0 || len(directionKV) > 0 {
 				return output.UsageError("--threshold/--direction require --fail-on-regression")
 			}
-			return compareRuns(cmd.Context(), v, args[0], args[1], gs)
+			return compareRuns(cmd.Context(), v, args[0], args[1], gs, strictCandidates)
 		},
 	}
 	f := cmd.Flags()
 	f.BoolVar(&failOnRegression, "fail-on-regression", false, "Exit 4 when run-b regresses vs run-a on any --threshold metric")
 	f.StringToStringVar(&thresholdKV, "threshold", nil, "Per-metric allowed slack: metric=delta (repeatable, comma-separated)")
 	f.StringToStringVar(&directionKV, "direction", nil, "Per-metric improvement direction: metric=min|max (default: min for latency_ms/cost_usd, max otherwise)")
+	f.BoolVar(&strictCandidates, "strict-candidates", false, "Compare run-a's candidates as-is: one absent from run-b fails the gate (default: compare the intersection only)")
 	return cmd
 }
 
@@ -121,7 +144,7 @@ func parseGateSpec(thresholds, directions map[string]string) (*run.GateSpec, err
 	return spec, nil
 }
 
-func compareRuns(ctx context.Context, v *viper.Viper, idA, idB string, gs *run.GateSpec) error {
+func compareRuns(ctx context.Context, v *viper.Viper, idA, idB string, gs *run.GateSpec, strict bool) error {
 	dataDir, err := resolveDataDir()
 	if err != nil {
 		return fmt.Errorf("resolve data dir: %w", err)
@@ -147,10 +170,36 @@ func compareRuns(ctx context.Context, v *viper.Viper, idA, idB string, gs *run.G
 		return fmt.Errorf("load run %s: %w", idB, err)
 	}
 
-	diff := buildDiff(runA, runB)
+	var (
+		dropped  *droppedCandidates
+		differ   bool
+		gateA    = runA
+		gateB    = runB
+		warnText string
+	)
+	if !strict {
+		var common []string
+		dropped, common = splitCandidates(runA, runB)
+		differ = !sameNameSet(runA.Metadata.CandidatesFilter, runB.Metadata.CandidatesFilter)
+		if len(common) == 0 {
+			return clierr.NoCommonCandidates(idA, idB, dropped.OnlyInA, dropped.OnlyInB)
+		}
+		gateA, gateB = restrictRun(runA, common), restrictRun(runB, common)
+		warnText = partialWarning(dropped, differ, runA, runB)
+		if dropped.empty() {
+			dropped = nil
+		}
+	}
+
+	diff := buildDiff(gateA, gateB)
+	diff.FiltersDiffer = differ
+	diff.Dropped = dropped
 	if gs != nil {
-		gr := run.Gate(runA, runB, *gs)
+		gr := run.Gate(gateA, gateB, *gs)
 		diff.Gate = &gr
+	}
+	if warnText != "" && !v.GetBool("quiet") {
+		_, _ = fmt.Fprintln(os.Stderr, warnText)
 	}
 	format := v.GetString("format")
 
@@ -275,4 +324,96 @@ func renderCompareTable(w *os.File, diff compareDiff) error {
 		}
 	}
 	return nil
+}
+
+func (d *droppedCandidates) empty() bool {
+	return len(d.OnlyInA) == 0 && len(d.OnlyInB) == 0
+}
+
+// splitCandidates returns candidates present on one side only, plus the
+// shared names in run-a order.
+func splitCandidates(a, b *run.Run) (*droppedCandidates, []string) {
+	inA := map[string]bool{}
+	inB := map[string]bool{}
+	for _, c := range a.Candidates {
+		inA[c.Name] = true
+	}
+	for _, c := range b.Candidates {
+		inB[c.Name] = true
+	}
+	d := &droppedCandidates{OnlyInA: []string{}, OnlyInB: []string{}}
+	var common []string
+	for _, c := range a.Candidates {
+		if inB[c.Name] {
+			common = append(common, c.Name)
+		} else {
+			d.OnlyInA = append(d.OnlyInA, c.Name)
+		}
+	}
+	for _, c := range b.Candidates {
+		if !inA[c.Name] {
+			d.OnlyInB = append(d.OnlyInB, c.Name)
+		}
+	}
+	return d, common
+}
+
+// restrictRun returns a shallow copy of r holding only the named candidates.
+func restrictRun(r *run.Run, names []string) *run.Run {
+	keep := map[string]bool{}
+	for _, n := range names {
+		keep[n] = true
+	}
+	cp := *r
+	cp.Candidates = nil
+	for _, c := range r.Candidates {
+		if keep[c.Name] {
+			cp.Candidates = append(cp.Candidates, c)
+		}
+	}
+	return &cp
+}
+
+func sameNameSet(x, y []string) bool {
+	if len(x) != len(y) {
+		return false
+	}
+	xs := append([]string(nil), x...)
+	ys := append([]string(nil), y...)
+	sort.Strings(xs)
+	sort.Strings(ys)
+	for i := range xs {
+		if xs[i] != ys[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// partialWarning renders the human stderr warning; empty when the runs
+// cover identical candidate sets and filters.
+func partialWarning(d *droppedCandidates, differ bool, a, b *run.Run) string {
+	if !differ && d.empty() {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("warning: comparing partial runs; only shared candidates compared")
+	if differ {
+		fmt.Fprintf(&sb, "\n  candidate filters differ: %s=%s %s=%s",
+			a.RunID, filterLabel(a), b.RunID, filterLabel(b))
+	}
+	if len(d.OnlyInA) > 0 {
+		fmt.Fprintf(&sb, "\n  only in %s (dropped): %s", a.RunID, strings.Join(d.OnlyInA, ", "))
+	}
+	if len(d.OnlyInB) > 0 {
+		fmt.Fprintf(&sb, "\n  only in %s (dropped): %s", b.RunID, strings.Join(d.OnlyInB, ", "))
+	}
+	return sb.String()
+}
+
+func filterLabel(r *run.Run) string {
+	if len(r.Metadata.CandidatesFilter) == 0 {
+		return "[all]"
+	}
+	return "[" + strings.Join(r.Metadata.CandidatesFilter, ",") + "]"
 }

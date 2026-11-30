@@ -38,7 +38,11 @@ const (
 	//
 	// 1.2 → 1.3: additive — `ben run --candidate` flag; metadata
 	// .candidates_filter is present only on partial suite runs.
-	schemaVersion = "1.3"
+	//
+	// 1.3 → 1.4: additive — `ben compare --strict-candidates` flag;
+	// compare output gains filters_differ / dropped_candidates (omitted
+	// when empty); BEN_NO_COMMON_CANDIDATES error code.
+	schemaVersion = "1.4"
 )
 
 // commandGroups maps a top-level command name to its kit group ID.

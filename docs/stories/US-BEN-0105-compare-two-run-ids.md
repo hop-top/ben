@@ -63,7 +63,8 @@ Scorer from each run's stored result (may differ between runs; compare shows bot
 | run-A ID not found | Exit 1; stderr: "run not found: <id>" |
 | run-B ID not found | Exit 1; stderr: "run not found: <id>" |
 | Both IDs identical | Exit 0; delta is all zeros; stderr warning: "comparing run to itself" |
-| Candidates differ between runs | Delta computed for intersection; extra candidates noted in stderr |
+| Candidates differ between runs | Delta and gate computed for the intersection only; dropped candidates warned on stderr (suppressed by `--quiet`) and reported as `dropped_candidates` / `filters_differ` in json/yaml; `--strict-candidates` restores fail-on-missing |
+| No candidate shared between runs | Exit 1; envelope `BEN_NO_COMMON_CANDIDATES`, `exit_code` 2 |
 
 ---
 

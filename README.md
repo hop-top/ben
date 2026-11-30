@@ -295,6 +295,12 @@ candidates run in suite order, scoring and ranking cover only that subset, and
 `metadata.candidates_filter` records the selection so a partial run is not
 mistaken for a full one. Unknown names are a usage error listing the valid ones.
 
+`ben compare` compares and gates only the candidates both runs share, so a
+full run can be compared with a `--candidate`-filtered one. Dropped candidates
+warn on stderr (`--quiet` suppresses) and appear in json/yaml output as
+`dropped_candidates` and `filters_differ`; `--strict-candidates` makes a
+candidate missing from run-b fail the gate instead.
+
 Results omit the machine hostname by default (privacy). `ben run --record-host`
 stores it as `metadata.host`.
 
