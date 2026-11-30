@@ -111,6 +111,16 @@ from `ben registry pull`; either way they're served out of the
 SQLite store, which is what `source` advertises. Table output is
 unchanged.
 
+## Skill evals
+
+`kind: skill-eval` suites (reference: [docs/skill-eval.md](docs/skill-eval.md))
+run each candidate as a `(model, skill-state)` cell; `skill-prompt`
+candidates expand at load into `<name>/skill` and `<name>/control`.
+`ben run --suite <s> --evals-dir <dir>` writes `EVALUATIONS.md` and
+`evals.lock.json` (`lock_version: 1`, deterministic, no timestamps). Per-cell
+verdict detail is JSON in the candidate's `raw_output`; the scored metric is
+`accuracy`. Needs `eva` on PATH. No new error codes.
+
 ## Config paths
 
 Ben's config precedence chain (highest first):

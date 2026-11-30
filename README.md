@@ -79,6 +79,7 @@ ben show 01HX...abc
 | `cli`      | Spawns a shell command (or a program directly via `args`); captures stdout/stderr, exit code, latency, CPU time, peak RSS |
 | `llm`      | Calls an LLM via API; captures tokens, cost, output                      |
 | `eva`      | Wraps `eva run` as a ben candidate for standard eval suites              |
+| `skill-prompt` | Holds the model constant, varies the prompt prefix (skill vs control); see [Skill evals](docs/skill-eval.md) |
 | binary     | Any `ben-adapter-*` binary on PATH; communicates via stdio JSON protocol |
 
 ### eva candidate fields
@@ -106,6 +107,17 @@ candidates:
     api_key_env: GATEWAY_KEY
     plugin: plugins/plugins.py
 ```
+
+---
+
+## Skill evals
+
+`kind: skill-eval` suites measure what a skill changes: cc-skills `evals.json`
+cases run per `(model, skill-state)`, assertions scored by eva's
+`prose_assertion` evaluator, results written to `EVALUATIONS.md` and a
+diffable `evals.lock.json` (`ben run --suite s.yaml --evals-dir out/`).
+Quickstart and reference: [docs/skill-eval.md](docs/skill-eval.md); example:
+[suites/conventional-commit.yaml](suites/conventional-commit.yaml).
 
 ---
 
