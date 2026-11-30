@@ -85,11 +85,28 @@ func toTableRow(c run.CandidateResult) tableRow {
 	if c.Score != nil {
 		score = fmt.Sprintf("%.4f", *c.Score)
 	}
+	errCell := c.Error
+	if errCell == "" && c.StoppedEarly {
+		errCell = StopNote(c.StopReason, c.NotRun)
+	}
 	return tableRow{
 		Rank:    rank,
 		Name:    c.Name,
 		Score:   score,
 		Metrics: strings.Join(parts, " "),
-		Error:   c.Error,
+		Error:   errCell,
 	}
+}
+
+// StopNote is the one-line description of an early-stopped candidate:
+// "stopped early (<reason>): N cases not run; not scored".
+func StopNote(reason string, notRun int) string {
+	note := "stopped early"
+	if reason != "" {
+		note += " (" + reason + ")"
+	}
+	if notRun > 0 {
+		note += fmt.Sprintf(": %d cases not run", notRun)
+	}
+	return note + "; not scored"
 }

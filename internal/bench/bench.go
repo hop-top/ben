@@ -26,6 +26,17 @@ type Outcome struct {
 	Trials  []map[string]float64 // one map per measured run
 	Stats   map[string]run.MetricStat
 	Err     error // first infrastructure error; stops further runs
+
+	// Stop is non-nil when any measured trial was stopped early by the
+	// adapter (see adapter eva). Metrics then omit every metric the stopped
+	// trial could not report, rather than averaging partial and full runs.
+	Stop *StopInfo
+}
+
+// StopInfo describes an early-stopped candidate run.
+type StopInfo struct {
+	Reason string
+	NotRun int
 }
 
 // Measure runs a Warmup times (discarded) then Repeat times, strictly
@@ -43,6 +54,9 @@ func Measure(ctx context.Context, a adapter.Adapter, c spec.Candidate,
 		}
 		if res != nil && i >= opt.Warmup {
 			out.Trials = append(out.Trials, collect(res, names))
+			if stop, ok := stopOf(res); ok && out.Stop == nil {
+				out.Stop = &stop
+			}
 		}
 		if err != nil {
 			out.Err = err
@@ -50,6 +64,9 @@ func Measure(ctx context.Context, a adapter.Adapter, c spec.Candidate,
 		}
 	}
 
+	if out.Stop != nil {
+		dropPartialMetrics(out.Trials)
+	}
 	out.Metrics = run.AggregateMetrics(out.Trials, opt.Aggregate)
 	out.Stats = run.ComputeStats(out.Trials)
 	return out
@@ -82,4 +99,30 @@ func collect(res *adapter.Result, names []string) map[string]float64 {
 		}
 	}
 	return got
+}
+
+// stopOf reads the stop marker an adapter leaves in result metadata.
+func stopOf(res *adapter.Result) (StopInfo, bool) {
+	if stopped, _ := res.Metadata["stopped_early"].(bool); !stopped {
+		return StopInfo{}, false
+	}
+	info := StopInfo{}
+	info.Reason, _ = res.Metadata["stop_reason"].(string)
+	info.NotRun, _ = res.Metadata["not_run"].(int)
+	return info, true
+}
+
+// dropPartialMetrics keeps only the metrics present in every trial, so a
+// candidate with a stopped trial is not scored on the trials that finished.
+func dropPartialMetrics(trials []map[string]float64) {
+	for _, t := range trials {
+		for k := range t {
+			for _, o := range trials {
+				if _, ok := o[k]; !ok {
+					delete(t, k)
+					break
+				}
+			}
+		}
+	}
 }

@@ -362,6 +362,8 @@ func runBenchmark(
 	cliAdapter := adapter.NewCLI()
 	scorerInputs := make([]scorer.CandidateResult, 0, len(s.Candidates))
 	trialsByName := make(map[string][]map[string]float64, len(s.Candidates))
+	// Candidates the adapter stopped early: not scored, only reported.
+	stopByName := map[string]*bench.StopInfo{}
 	for i, c := range s.Candidates {
 		prog.Emit(ctx, progress.Event{
 			Phase: "run_candidate",
@@ -389,6 +391,10 @@ func runBenchmark(
 			Err:       oc.Err,
 		}
 		trialsByName[c.Name] = oc.Trials
+		if oc.Stop != nil {
+			stopByName[c.Name] = oc.Stop
+			warnStoppedEarly(v, c.Name, oc.Stop)
+		}
 		scorerInputs = append(scorerInputs, cr)
 	}
 
@@ -402,6 +408,10 @@ func runBenchmark(
 			continue
 		}
 		for _, cr := range scorerInputs {
+			// A stopped-early candidate has no such metric by design.
+			if stopByName[cr.Name] != nil {
+				continue
+			}
 			if _, exists := cr.Metrics[mname]; !exists {
 				return fmt.Errorf("metric %q unavailable for candidate %q", mname, cr.Name)
 			}
@@ -419,7 +429,7 @@ func runBenchmark(
 				break
 			}
 		}
-		if !found && !(m == "accuracy" && s.EffectiveKind() == spec.KindSkillEval) {
+		if !found && len(stopByName) == 0 && !(m == "accuracy" && s.EffectiveKind() == spec.KindSkillEval) {
 			return fmt.Errorf("scorer: metric %q not in run (collected: %s)", m, strings.Join(metricsToCollect, ", "))
 		}
 	}
@@ -451,6 +461,11 @@ func runBenchmark(
 		}
 		if sr.Err != nil {
 			cr.Error = sr.Err.Error()
+		}
+		if st := stopByName[sr.Name]; st != nil {
+			cr.StoppedEarly = true
+			cr.StopReason = st.Reason
+			cr.NotRun = st.NotRun
 		}
 		candidates2[i] = cr
 	}
@@ -552,6 +567,15 @@ func runBenchmark(
 		return err
 	}
 	return fo.enforce(v, res)
+}
+
+// warnStoppedEarly tells the user on stderr that a candidate's run was cut
+// short and therefore left unscored. Suppressed by --quiet.
+func warnStoppedEarly(v *viper.Viper, name string, st *bench.StopInfo) {
+	if v.GetBool("quiet") {
+		return
+	}
+	_, _ = fmt.Fprintf(os.Stderr, "ben: candidate %q: %s\n", name, reporter.StopNote(st.Reason, st.NotRun))
 }
 
 // resolveAdapter maps a candidate's adapter name to its implementation:

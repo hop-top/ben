@@ -26,6 +26,15 @@ type CandidateResult struct {
 	Error       string                `json:"error,omitempty"`
 	Trials      []map[string]float64  `json:"trials,omitempty"`
 	MetricStats map[string]MetricStat `json:"metric_stats,omitempty"`
+
+	// StoppedEarly marks a candidate whose run the adapter stopped before
+	// every case ran (eva preflight gate or target-error breaker). Its
+	// figures cover only the cases that ran, so no accuracy-style metric
+	// is recorded for it: it ranks last and fails any gate on them.
+	// StopReason and NotRun (cases not run) accompany it.
+	StoppedEarly bool   `json:"stopped_early,omitempty"`
+	StopReason   string `json:"stop_reason,omitempty"`
+	NotRun       int    `json:"not_run,omitempty"`
 }
 
 // MetricStat summarises one metric across N trials. Stddev is the sample
