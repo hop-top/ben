@@ -4,10 +4,13 @@ package spec
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+	"hop.top/ben/internal/clierr"
 )
 
 // Spec is a ben suite specification.
@@ -91,12 +94,37 @@ func Load(path string) (*Spec, error) {
 	}
 	var s Spec
 	if err := yaml.Unmarshal(data, &s); err != nil {
+		if strings.Contains(err.Error(), yamlColonMsg) {
+			line, text := yamlErrLine(err, data)
+			return nil, clierr.YAMLColon(path, line, text, err.Error())
+		}
 		return nil, fmt.Errorf("spec: parse %s: %w", path, err)
 	}
 	if err := validate(&s); err != nil {
 		return nil, fmt.Errorf("spec: %w", err)
 	}
 	return &s, nil
+}
+
+// yamlColonMsg is yaml.v3's error text for an unquoted ": " inside a plain
+// scalar, e.g. `cmd: echo foo: bar`.
+const yamlColonMsg = "mapping values are not allowed in this context"
+
+var yamlLineRe = regexp.MustCompile(`line (\d+):`)
+
+// yamlErrLine extracts the 1-based line from a yaml error and returns it
+// with that source line's text; (0, "") when absent.
+func yamlErrLine(err error, data []byte) (int, string) {
+	m := yamlLineRe.FindStringSubmatch(err.Error())
+	if m == nil {
+		return 0, ""
+	}
+	n, _ := strconv.Atoi(m[1])
+	lines := strings.Split(string(data), "\n")
+	if n < 1 || n > len(lines) {
+		return n, ""
+	}
+	return n, lines[n-1]
 }
 
 func validate(s *Spec) error {

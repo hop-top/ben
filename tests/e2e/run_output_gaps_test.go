@@ -116,3 +116,28 @@ func TestSpec_ListsOrderFlag(t *testing.T) {
 	require.NoError(t, err, "%s", out)
 	assert.Contains(t, string(out), `"name": "order"`)
 }
+
+const colonSuite = `name: o
+version: 1
+task:
+  prompt: "x"
+candidates:
+  - name: a
+    adapter: cli
+    cmd: echo foo: bar
+`
+
+func TestRun_UnquotedColonHint(t *testing.T) {
+	out, se, err := runFilterSuite(t, colonSuite, "--suite", "@suite", "--quiet")
+	require.Error(t, err)
+	var env struct {
+		Code         string `json:"code"`
+		Message      string `json:"message"`
+		SuggestedFix string `json:"suggested_fix"`
+	}
+	// The envelope is the first JSON value (quiet drops progress events); a human rendering follows.
+	require.NoError(t, json.NewDecoder(strings.NewReader(out+se)).Decode(&env), "out=%s se=%s", out, se)
+	assert.Contains(t, env.Message, "suite.yaml:8", "file:line")
+	assert.Contains(t, env.Message, "mapping values are not allowed in this context", "original yaml message kept")
+	assert.Contains(t, env.SuggestedFix, `cmd: "echo foo: bar"`)
+}
