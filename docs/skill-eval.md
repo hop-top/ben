@@ -26,7 +26,7 @@ evals_file: skills/my-skill/evals/evals.json   # cc-skills file, as is
 candidates:
   - name: haiku
     adapter: skill-prompt
-    model: claude-haiku-4-5-20251001
+    model: claude-haiku-5-5
   - name: gpt-mini
     adapter: skill-prompt
     model: gpt-4o-mini
@@ -94,7 +94,7 @@ Holds the model constant and varies only the prompt prefix. A candidate
 ```yaml
 - name: haiku
   adapter: skill-prompt
-  model: claude-haiku-4-5-20251001
+  model: claude-haiku-5-5
   inner: llm                 # model adapter that gets the prompt; default llm
   skill_states: [skill, control]   # default both
 ```
