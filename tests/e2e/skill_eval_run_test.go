@@ -3,15 +3,53 @@ package e2e_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+var (
+	sharedBenOnce sync.Once
+	sharedBenDir  string
+	sharedBenBin  string
+	sharedBenErr  error
+)
+
+// sharedBen builds ben once for all skill-eval e2e tests (buildBen links a
+// fresh binary per call, which adds up under the full-suite time budget).
+func sharedBen(t *testing.T) string {
+	t.Helper()
+	sharedBenOnce.Do(func() {
+		sharedBenDir, sharedBenErr = os.MkdirTemp("", "ben-e2e-")
+		if sharedBenErr != nil {
+			return
+		}
+		sharedBenBin = filepath.Join(sharedBenDir, "ben")
+		cmd := exec.Command("go", "build", "-buildvcs=false", "-o", sharedBenBin, "hop.top/ben/cmd/ben")
+		cmd.Dir = filepath.Join("..", "..")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			sharedBenErr = fmt.Errorf("go build: %w: %s", err, out)
+		}
+	})
+	require.NoError(t, sharedBenErr)
+	return sharedBenBin
+}
+
+// TestMain removes the shared binary after the package's tests.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if sharedBenDir != "" {
+		_ = os.RemoveAll(sharedBenDir)
+	}
+	os.Exit(code)
+}
 
 // fakeProseEva stands in for eva's prose-assertion contract mode: an
 // assertion of the form "... contains 'X'" passes iff the --input file
@@ -80,7 +118,7 @@ func runSkillEval(t *testing.T, suiteBody string, extra ...string) (skillEvalRun
 // to content) beside it, with a fake eva first on PATH.
 func runSkillEvalIn(t *testing.T, dir, suiteBody string, files map[string]string, extra ...string) (skillEvalRun, string) {
 	t.Helper()
-	ben := buildBen(t)
+	ben := sharedBen(t)
 	for rel, body := range files {
 		p := filepath.Join(dir, rel)
 		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
@@ -150,7 +188,7 @@ func TestSkillEvalRun_EvalsDirWritesReport(t *testing.T) {
 }
 
 func TestSkillEvalRun_EvalsDirRejectedForBenchmarkKind(t *testing.T) {
-	ben := buildBen(t)
+	ben := sharedBen(t)
 	suite := filepath.Join(t.TempDir(), "s.yaml")
 	require.NoError(t, os.WriteFile(suite, []byte(testSuiteYAML), 0o644))
 	cmd := exec.Command(ben, "run", "--suite", suite, "--evals-dir", t.TempDir())
