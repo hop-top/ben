@@ -22,7 +22,7 @@ evals_file: testdata/conventional-commit/evals.json
 candidates:
   - name: haiku
     adapter: skill-prompt
-    model: claude-haiku-4-5-20251001
+    model: claude-haiku-5-5
   - name: gpt-mini
     adapter: skill-prompt
     model: gpt-4o-mini

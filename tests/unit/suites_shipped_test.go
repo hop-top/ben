@@ -50,5 +50,7 @@ func TestShippedSuites_SkillEvalExample(t *testing.T) {
 	for _, c := range s.Candidates {
 		names = append(names, c.Name)
 	}
+	assert.Equal(t, "claude-haiku-5-5", s.Candidates[0].Model)
+	assert.Equal(t, "gpt-4o-mini", s.Candidates[2].Model)
 	assert.Equal(t, []string{"haiku/skill", "haiku/control", "gpt-mini/skill", "gpt-mini/control"}, names)
 }
