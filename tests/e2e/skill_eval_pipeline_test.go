@@ -86,7 +86,7 @@ func TestSkillEvalPipeline_SuiteToLockfile(t *testing.T) {
 // TestSkillEvalPipeline_ShippedExampleDryRun checks the shipped example plans
 // the full (model x skill-state) matrix without calling any model.
 func TestSkillEvalPipeline_ShippedExampleDryRun(t *testing.T) {
-	ben := buildBen(t)
+	ben := sharedBen(t)
 	suite, err := filepath.Abs(filepath.Join("..", "..", "suites", "conventional-commit.yaml"))
 	require.NoError(t, err)
 	cmd := exec.Command(ben, "run", "--suite", suite, "--dry-run", "--format", "json")
