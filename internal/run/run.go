@@ -53,14 +53,17 @@ type Metadata struct {
 // Run is a single execution of a suite against all candidates.
 // It is the canonical result type stored, reported, and scored.
 type Run struct {
-	RunID        string            `json:"run_id"`
-	Suite        string            `json:"suite"`
-	SuiteVersion int               `json:"suite_version"`
-	Timestamp    time.Time         `json:"timestamp"`
-	Scorer       ScorerConfig      `json:"scorer"`
-	Warmup       int               `json:"warmup,omitempty"`    // discarded runs per candidate before measuring
-	Aggregate    string            `json:"aggregate,omitempty"` // value kept in Metrics: mean (default) | median | p95
-	Candidates   []CandidateResult `json:"candidates"`
-	Winner       *string           `json:"winner"` // nil = raw mode / no winner
-	Metadata     Metadata          `json:"metadata"`
+	RunID        string       `json:"run_id"`
+	Suite        string       `json:"suite"`
+	SuiteVersion int          `json:"suite_version"`
+	Timestamp    time.Time    `json:"timestamp"`
+	Scorer       ScorerConfig `json:"scorer"`
+	// Warmup and Repeat are the effective settings, always emitted (0 is a
+	// real value). Results stored before Repeat existed decode to 0.
+	Warmup     int               `json:"warmup"`              // discarded runs per candidate before measuring
+	Repeat     int               `json:"repeat"`              // measured runs per candidate (>= 1)
+	Aggregate  string            `json:"aggregate,omitempty"` // value kept in Metrics: mean (default) | median | p95
+	Candidates []CandidateResult `json:"candidates"`
+	Winner     *string           `json:"winner"` // nil = raw mode / no winner
+	Metadata   Metadata          `json:"metadata"`
 }
