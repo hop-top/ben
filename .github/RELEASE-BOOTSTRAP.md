@@ -75,6 +75,9 @@ CI cannot create org secrets. Human/web action required:
 
 - [x] `release-please.yml` declares `workflow_dispatch: {}` for manual
       retrigger after sibling-PR conflicts.
+- [x] `release-please.yml` calls the shared
+      `hop-top/.github` `release-please-on-push.yml`, pinned to a full
+      commit SHA (version in trailing comment); bump by hand.
 - [x] `publish.yml` uses `@v0` (rolling major), not `@main`, not pinned
       `@v0.x.y`.
 - [x] `goreleaser-on-tag.yml` also uses `@v0` (rolling major).
