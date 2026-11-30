@@ -342,7 +342,8 @@ candidate missing from run-b fail the gate instead.
 
 ### Regression gate
 
-Exit non-zero when a run regresses; both gates exit 4 (`BEN_REGRESSION`) and
+Exit non-zero when a run regresses; both gates exit 4 (`BEN_REGRESSION`; process
+status, `$?`, is 4) and
 name the first offending candidate and metric.
 
 ```bash
@@ -412,7 +413,8 @@ ben run ... --format json | jq .winner
 - `--format json` — emits valid JSON to stdout; diagnostics to stderr only
 - `--quiet` — suppresses stderr; clean for pipelines
 - Exit `0` — successful run (candidate failures are in the result, not exit code)
-- Exit `1` — ben error (bad config, missing adapter, etc.)
+- Exit `1` — unclassified ben error (bad config, missing adapter, etc.)
+- Exit `2` usage, `3` not found (`BEN_NO_RUN`, `BEN_NO_SUITE`), `4` regression gate (`BEN_REGRESSION`) — same as envelope `exit_code`
 - `winner` field — primary decision signal for agents; `null` when scorer is `raw`
 
 ---

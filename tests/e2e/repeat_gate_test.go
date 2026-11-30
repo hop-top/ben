@@ -93,10 +93,10 @@ func TestCompare_FailOnRegression(t *testing.T) {
 
 	var exitErr *exec.ExitError
 	require.ErrorAs(t, err, &exitErr, "gate must fail; stdout=%s stderr=%s", stdout.String(), stderr.String())
-	// Repo convention (matches BEN_NO_RUN): the process exits 1 for any
-	// error; the FAMILY exit code travels in the structured envelope
-	// (`"exit_code": 4`), which is what scripts branch on.
-	assert.Equal(t, 1, exitErr.ExitCode())
+	// Process exit status equals the envelope exit_code (4, CONFLICT
+	// family); the envelope still carries it too
+	// (`"exit_code": 4`).
+	assert.Equal(t, 4, exitErr.ExitCode())
 	combined := stdout.String() + stderr.String()
 	assert.Contains(t, combined, "BEN_REGRESSION")
 	assert.Contains(t, combined, `"exit_code": 4`)

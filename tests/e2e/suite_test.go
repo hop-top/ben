@@ -89,7 +89,7 @@ func TestSuiteShow_PrintsCandidates(t *testing.T) {
 	assert.Contains(t, combined, "my-test-suite")
 }
 
-func TestSuiteShow_Nonexistent_ExitsOne(t *testing.T) {
+func TestSuiteShow_Nonexistent_ExitsNotFound(t *testing.T) {
 	ben := buildBen(t)
 	xdgHome := t.TempDir()
 
@@ -100,5 +100,5 @@ func TestSuiteShow_Nonexistent_ExitsOne(t *testing.T) {
 	require.Error(t, err)
 	var exitErr *exec.ExitError
 	require.ErrorAs(t, err, &exitErr)
-	assert.Equal(t, 1, exitErr.ExitCode())
+	assert.Equal(t, 3, exitErr.ExitCode(), "BEN_NO_SUITE: NOT_FOUND family")
 }

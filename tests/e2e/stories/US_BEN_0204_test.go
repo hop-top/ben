@@ -164,7 +164,7 @@ func TestUS_BEN_0204_RerunSavedSuiteDiff(t *testing.T) {
 		require.Error(t, waitErr, "expected non-zero exit for NONEXISTENT run_id")
 		var exitErr *exec.ExitError
 		require.ErrorAs(t, waitErr, &exitErr)
-		assert.Equal(t, 1, exitErr.ExitCode(), "expected exit code 1")
+		assert.Equal(t, 3, exitErr.ExitCode(), "expected exit code 3 (BEN_NO_RUN)")
 
 		// stderr must be non-empty (some error message emitted).
 		stderrText := stderrBuf.String() + string(exitErr.Stderr)

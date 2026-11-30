@@ -100,7 +100,7 @@ func TestUS_BEN_0105_CompareTwoRunIDs(t *testing.T) {
 		require.Error(t, err, "expected non-zero exit")
 		var exitErr *exec.ExitError
 		require.ErrorAs(t, err, &exitErr)
-		assert.Equal(t, 1, exitErr.ExitCode())
+		assert.Equal(t, 3, exitErr.ExitCode(), "BEN_NO_RUN: NOT_FOUND family")
 		// stderr must reference the missing run ID.
 		assert.True(t,
 			strings.Contains(string(combinedOut), "nonexistent-id") ||

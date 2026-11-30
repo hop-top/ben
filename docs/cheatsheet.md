@@ -251,7 +251,7 @@ ben run ... --dry-run --fail-on ...                               # validate onl
 ben compare --fail-on-regression --threshold accuracy=0.05 <a> <b>
 ```
 
-Ops: `< <= > >= == !=`. Run is persisted before the gate decides.
+Ops: `< <= > >= == !=`. Run is persisted before the gate decides. Process exit status (`$?`) is 4 on failure.
 Bad expression / unknown metric / `metric:slack` without `--baseline`: exit 2.
 
 ---
