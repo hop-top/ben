@@ -39,6 +39,11 @@ type CandidateResult struct {
 	StoppedEarly bool   `json:"stopped_early,omitempty"`
 	StopReason   string `json:"stop_reason,omitempty"`
 	NotRun       int    `json:"not_run,omitempty"`
+
+	// SkippedCategories names categories the adapter skipped that ben did
+	// not ask to skip (eva preflight gate). The run is still scored on the
+	// categories that ran.
+	SkippedCategories []string `json:"skipped_categories,omitempty"`
 }
 
 // MetricStat summarises one metric across N trials. Stddev is the sample

@@ -111,6 +111,12 @@ func (a *EvaAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 		delete(result.Metadata, "accuracy")
 	} else {
 		a.scoreOutput(result, stdout.Bytes())
+		// A complete run that skipped categories at the preflight gate is
+		// still scored; the names are surfaced so ben can warn (see
+		// parseSkippedCategories for the "requested" rule).
+		if skipped := parseSkippedCategories(stdout.Bytes()); len(skipped) > 0 {
+			result.Metadata["skipped_categories"] = skipped
+		}
 	}
 
 	if runErr != nil {
@@ -169,6 +175,32 @@ func parseStopInfo(data []byte) (stopInfo, bool) {
 		return info, true
 	}
 	return stopInfo{}, false
+}
+
+// parseSkippedCategories reads eva's top-level "skipped_categories" list.
+//
+// Rule for "requested": eva fills skipped_categories only from the preflight
+// gate (core/preflight.py: with on_category_zero=skip, categories with no
+// passing preflight case are dropped); it holds names only, no per-category
+// reason. The --category, --since and --missing filters never populate it,
+// and ben forwards none of them (only --target/--provider/--base-url/--model/
+// --api-key-env/--plugin). ben therefore never asks eva to skip a category:
+// every name listed is an unrequested skip, and the caller warns on it.
+// A missing, empty or malformed field yields nil.
+func parseSkippedCategories(data []byte) []string {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	for dec.More() {
+		var top struct {
+			Skipped []string `json:"skipped_categories"`
+		}
+		if err := dec.Decode(&top); err != nil {
+			return nil
+		}
+		if len(top.Skipped) > 0 {
+			return top.Skipped
+		}
+	}
+	return nil
 }
 
 // scoreOutput parses accuracy and per-category metrics out of a complete

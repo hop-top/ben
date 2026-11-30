@@ -4,6 +4,7 @@ package bench
 import (
 	"context"
 	"math"
+	"slices"
 
 	"hop.top/ben/internal/adapter"
 	"hop.top/ben/internal/metrics"
@@ -31,6 +32,11 @@ type Outcome struct {
 	// adapter (see adapter eva). Metrics then omit every metric the stopped
 	// trial could not report, rather than averaging partial and full runs.
 	Stop *StopInfo
+
+	// Skipped lists categories the adapter skipped without being asked to
+	// (eva preflight gate), merged across measured trials in first-seen
+	// order. Unlike Stop, the run is still scored.
+	Skipped []string
 }
 
 // StopInfo describes an early-stopped candidate run.
@@ -58,6 +64,9 @@ func Measure(ctx context.Context, a adapter.Adapter, c spec.Candidate,
 				out.Stop = &stop
 			}
 		}
+		if res != nil && i >= opt.Warmup {
+			out.Skipped = mergeNames(out.Skipped, res.Metadata["skipped_categories"])
+		}
 		if err != nil {
 			out.Err = err
 			break
@@ -70,6 +79,17 @@ func Measure(ctx context.Context, a adapter.Adapter, c spec.Candidate,
 	out.Metrics = run.AggregateMetrics(out.Trials, opt.Aggregate)
 	out.Stats = run.ComputeStats(out.Trials)
 	return out
+}
+
+// mergeNames appends the names in v (a []string) missing from dst.
+func mergeNames(dst []string, v any) []string {
+	names, _ := v.([]string)
+	for _, n := range names {
+		if !slices.Contains(dst, n) {
+			dst = append(dst, n)
+		}
+	}
+	return dst
 }
 
 // collect gathers the named metrics from one result: plugin-reported values

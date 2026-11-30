@@ -364,6 +364,7 @@ func runBenchmark(
 	trialsByName := make(map[string][]map[string]float64, len(s.Candidates))
 	// Candidates the adapter stopped early: not scored, only reported.
 	stopByName := map[string]*bench.StopInfo{}
+	skippedByName := map[string][]string{}
 	for i, c := range s.Candidates {
 		prog.Emit(ctx, progress.Event{
 			Phase: "run_candidate",
@@ -394,6 +395,10 @@ func runBenchmark(
 		if oc.Stop != nil {
 			stopByName[c.Name] = oc.Stop
 			warnStoppedEarly(v, c.Name, oc.Stop)
+		}
+		if len(oc.Skipped) > 0 {
+			skippedByName[c.Name] = oc.Skipped
+			warnSkipped(v, c.Name, oc.Skipped)
 		}
 		scorerInputs = append(scorerInputs, cr)
 	}
@@ -469,6 +474,7 @@ func runBenchmark(
 			cr.StopReason = st.Reason
 			cr.NotRun = st.NotRun
 		}
+		cr.SkippedCategories = skippedByName[sr.Name]
 		candidates2[i] = cr
 	}
 
@@ -578,6 +584,16 @@ func warnStoppedEarly(v *viper.Viper, name string, st *bench.StopInfo) {
 		return
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "ben: candidate %q: %s\n", name, reporter.StopNote(st.Reason, st.NotRun))
+}
+
+// warnSkipped tells the user on stderr that eva skipped categories ben did
+// not ask it to skip; the candidate is still scored on the categories that
+// ran. Suppressed by --quiet.
+func warnSkipped(v *viper.Viper, name string, cats []string) {
+	if v.GetBool("quiet") {
+		return
+	}
+	_, _ = fmt.Fprintf(os.Stderr, "ben: candidate %q: %s (preflight gate; scores cover only the categories that ran)\n", name, reporter.SkipNote(cats))
 }
 
 // resolveAdapter maps a candidate's adapter name to its implementation:
