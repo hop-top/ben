@@ -135,8 +135,18 @@ Quickstart and reference: [docs/skill-eval.md](docs/skill-eval.md); example:
 | `tokens`         | llm      | Total tokens consumed (prompt + completion)   |
 | `cost_usd`       | llm      | Estimated cost in USD                         |
 | `quality_score`  | plugin   | 0–1 relevance score; requires llm_judge plugin|
-| `accuracy`       | eva      | Fraction of dataset cases passed (0–1)        |
+| `accuracy`       | eva      | Passed cases / scored cases (0–1); a case passes when all its evaluators pass |
 | `accuracy.<category>` | eva | Pass fraction of one eva category (0–1); see below |
+
+### Accuracy source (eva)
+
+`accuracy` is a case pass rate, read from the first of these in eva's JSON:
+an explicit top-level `accuracy` number; the `cases` list (scored cases
+passed / scored cases; unscored cases are excluded); the `categories`
+counts (sum of `passed` / sum of `total`); the `results` list (passed
+evaluator results / all evaluator results, only for output without case-level
+data). With the second and third the overall figure is the weighted sum of
+the `accuracy.<category>` metrics.
 
 ### Per-category accuracy (eva)
 

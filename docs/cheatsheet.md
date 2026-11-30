@@ -200,7 +200,7 @@ see [skill-eval.md](skill-eval.md).
 | `exit_code`    | process exit code                      |
 | `output_size`  | byte length of combined output         |
 | `output_lines` | line count of output                   |
-| `accuracy`     | fraction correct (eva adapter)         |
+| `accuracy`     | passed cases / scored cases (eva adapter; a case passes when all its evaluators pass) |
 | `accuracy.<category>` | per-category fraction (eva `categories`; name lowercased, non `[a-z0-9_-]` -> `_`) |
 | `cost_usd`     | LLM token cost in USD (eva/llm)        |
 | `cpu_user_ms`  | child user CPU ms (cli; omitted if unmeasured) |
