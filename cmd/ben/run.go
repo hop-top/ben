@@ -452,6 +452,8 @@ func runBenchmark(
 			RawOutput:   sr.RawOutput,
 			Trials:      trialsByName[sr.Name],
 			MetricStats: run.ComputeStats(trialsByName[sr.Name]),
+
+			MissingMetrics: sr.MissingMetrics,
 		}
 		if s.Scorer.Strategy != "raw" {
 			score := sr.Score

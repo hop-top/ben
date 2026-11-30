@@ -89,6 +89,9 @@ func toTableRow(c run.CandidateResult) tableRow {
 	if errCell == "" && c.StoppedEarly {
 		errCell = StopNote(c.StopReason, c.NotRun)
 	}
+	if errCell == "" && len(c.MissingMetrics) > 0 {
+		errCell = "missing " + strings.Join(c.MissingMetrics, ", ") + "; ranked last"
+	}
 	return tableRow{
 		Rank:    rank,
 		Name:    c.Name,
