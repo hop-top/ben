@@ -125,7 +125,7 @@ func trimShimRSS() {
 	_ = os.WriteFile("/proc/self/clear_refs", []byte("5"), 0)
 }
 
-func execChild(ctx context.Context, prog string, args []string, stdin io.Reader, stdout, stderr io.Writer) (childRun, error) {
+func execChild(ctx context.Context, prog string, args []string, env []string, stdin io.Reader, stdout, stderr io.Writer) (childRun, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return childRun{}, fmt.Errorf("locate ben for spawn shim: %w", err)
@@ -137,6 +137,9 @@ func execChild(ctx context.Context, prog string, args []string, stdin io.Reader,
 	defer pr.Close()
 
 	cmd := exec.CommandContext(ctx, exe, append([]string{spawnArg, prog}, args...)...)
+	// The shim execs the real child with its own environment, so giving the
+	// shim exactly the child env delivers it; nil inherits ben's.
+	cmd.Env = env
 	cmd.Stdin = stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

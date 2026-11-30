@@ -165,6 +165,8 @@ warmup: 3                             # discarded runs first (default 0)
 aggregate: median                     # mean (default) | median | p95 (kept in metrics)
 # per cli candidate: prepare: "<sh cmd, untimed, before every run>"
 #                    input_file: path # piped to stdin
+#                    env: {KEY: "v {{input.x}}"}  # overlay on ben's env; also seen by prepare
+#                    clear_env: true  # child env = ONLY env: (no PATH added; cmd lookup uses ben's PATH)
 ```
 
 CLI: `ben run --repeat 20 --warmup 3 --aggregate p95 ...`. JSON has `trials` +

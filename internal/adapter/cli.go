@@ -26,6 +26,10 @@ func NewCLI() *CLI { return &CLI{} }
 // directly with those arguments and no shell is involved; each arg is
 // template-expanded but never word-split.
 //
+// When candidate.Env or ClearEnv is set, the child (and prepare) get that
+// environment (see spec.Candidate.ChildEnv); the command itself is still
+// looked up on ben's own PATH.
+//
 // If candidate.Prepare is set it runs first (untimed, via sh -c) and a failure
 // is returned as an error. If candidate.InputFile is set its contents are the
 // command's stdin.
@@ -37,10 +41,12 @@ func NewCLI() *CLI { return &CLI{} }
 // A non-zero exit code is NOT returned as an error — it goes into Result.ExitCode.
 func (a *CLI) Run(ctx context.Context, c spec.Candidate, input map[string]string) (*Result, error) {
 	expanded := spec.Template(c.Cmd, input)
+	env := c.ChildEnv(os.Environ(), input) // nil unless env/clear_env set
 
 	// Untimed prepare step, before every run.
 	if c.Prepare != "" {
 		prep := exec.CommandContext(ctx, "sh", "-c", spec.Template(c.Prepare, input))
+		prep.Env = env
 		if out, err := prep.CombinedOutput(); err != nil {
 			if ctx.Err() != nil {
 				return &Result{}, ctx.Err()
@@ -57,6 +63,15 @@ func (a *CLI) Run(ctx context.Context, c spec.Candidate, input map[string]string
 			argv[i] = spec.Template(a, input)
 		}
 	}
+	if env != nil {
+		// Lookup always uses ben's PATH, never the candidate's env, so
+		// direct and shim spawns resolve identically.
+		path, err := exec.LookPath(prog)
+		if err != nil {
+			return &Result{}, fmt.Errorf("candidate %q: cannot resolve %q on ben's PATH (env/clear_env do not affect command lookup; use an absolute path): %w", c.Name, prog, err)
+		}
+		prog = path
+	}
 	var stdin io.Reader
 	if c.InputFile != "" {
 		f, err := os.Open(spec.Template(c.InputFile, input))
@@ -68,7 +83,7 @@ func (a *CLI) Run(ctx context.Context, c spec.Candidate, input map[string]string
 	}
 
 	start := time.Now()
-	run, runErr := execChild(ctx, prog, argv, stdin, &stdout, &stderr)
+	run, runErr := execChild(ctx, prog, argv, env, stdin, &stdout, &stderr)
 	elapsed := time.Since(start)
 
 	result := &Result{

@@ -9,8 +9,9 @@ import (
 	"os/exec"
 )
 
-func execChild(ctx context.Context, prog string, args []string, stdin io.Reader, stdout, stderr io.Writer) (childRun, error) {
+func execChild(ctx context.Context, prog string, args []string, env []string, stdin io.Reader, stdout, stderr io.Writer) (childRun, error) {
 	cmd := exec.CommandContext(ctx, prog, args...)
+	cmd.Env = env
 	cmd.Stdin = stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

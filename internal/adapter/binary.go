@@ -68,6 +68,7 @@ func (b *BinaryAdapter) Run(ctx context.Context, c spec.Candidate, input map[str
 	cmd := exec.CommandContext(ctx, b.binPath)
 	cmd.Stdin = io.Reader(bytes.NewReader(reqData))
 	cmd.Stderr = os.Stderr
+	cmd.Env = c.ChildEnv(os.Environ(), input)
 
 	start := time.Now()
 	out, runErr := cmd.Output()

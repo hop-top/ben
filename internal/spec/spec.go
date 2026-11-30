@@ -4,6 +4,7 @@ package spec
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -51,6 +52,15 @@ type Candidate struct {
 	// InputFile (cli adapter) is a path whose contents are piped to the
 	// command's stdin. {{input.*}} is expanded.
 	InputFile string `yaml:"input_file"`
+
+	// Env (cli and plugin adapters) sets environment variables on the child
+	// (and on prepare). Values are {{input.*}}-expanded, keys are not. By
+	// default they overlay ben's own environment and win on conflict.
+	Env map[string]string `yaml:"env"`
+	// ClearEnv makes the child's environment exactly Env: nothing is
+	// inherited from ben and nothing is added (PATH included). Command lookup
+	// still uses ben's PATH.
+	ClearEnv bool `yaml:"clear_env"`
 
 	// Eva adapter: chat/agent target configuration. Each maps to the
 	// matching `eva run` flag and is emitted only when set.
@@ -114,8 +124,60 @@ func validate(s *Spec) error {
 		if c.Adapter == "" {
 			return fmt.Errorf("candidate %q: missing adapter", c.Name)
 		}
+		if err := c.validateEnv(); err != nil {
+			return fmt.Errorf("candidate %q: %w", c.Name, err)
+		}
 	}
 	return nil
+}
+
+// validateEnv checks env keys/values and that the adapter honours env.
+func (c Candidate) validateEnv() error {
+	if len(c.Env) == 0 && !c.ClearEnv {
+		return nil
+	}
+	if c.Adapter == "eva" || c.Adapter == "llm" {
+		return fmt.Errorf("env/clear_env are not supported by the %s adapter", c.Adapter)
+	}
+	for k, v := range c.Env {
+		switch {
+		case k == "":
+			return fmt.Errorf("env: empty key")
+		case strings.ContainsAny(k, "=\x00"):
+			return fmt.Errorf("env: invalid key %q (must not contain '=' or NUL)", k)
+		case strings.Contains(v, "\x00"):
+			return fmt.Errorf("env: value of %q contains NUL", k)
+		}
+	}
+	return nil
+}
+
+// ChildEnv returns the environment for the candidate's child process, built
+// from parent (os.Environ form) and Env with values template-expanded. It
+// returns nil (inherit) when the candidate sets neither env nor clear_env.
+// With ClearEnv the result is non-nil even when empty.
+func (c Candidate) ChildEnv(parent []string, input map[string]string) []string {
+	if len(c.Env) == 0 && !c.ClearEnv {
+		return nil
+	}
+	env := make([]string, 0, len(parent)+len(c.Env))
+	if !c.ClearEnv {
+		for _, kv := range parent {
+			k, _, _ := strings.Cut(kv, "=")
+			if _, over := c.Env[k]; !over {
+				env = append(env, kv)
+			}
+		}
+	}
+	keys := make([]string, 0, len(c.Env))
+	for k := range c.Env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		env = append(env, k+"="+Template(c.Env[k], input))
+	}
+	return env
 }
 
 // Template expands {{input.KEY}} placeholders in tmpl using the provided input map.
