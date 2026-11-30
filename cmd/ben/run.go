@@ -46,6 +46,7 @@ func runCmd(v *viper.Viper) *cobra.Command {
 		failOn      []string
 		baseline    string
 		directionKV map[string]string
+		evalsDir    string
 	)
 
 	cmd := &cobra.Command{
@@ -85,7 +86,7 @@ to identify duplicates.`,
 			if cli.IsDryRun(cmd) {
 				return runDryRun(cmd, v, suitePath, taskDesc, candidates, metricList, scorerStr, sel, rf, fo)
 			}
-			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel, order, fo)
+			return runBenchmark(cmd.Context(), v, suitePath, taskDesc, candidates, metricList, scorerStr, inputKV, rf, recordHost, sel, order, fo, evalsDir)
 		},
 	}
 
@@ -100,6 +101,7 @@ to identify duplicates.`,
 	f.IntVar(&warmup, "warmup", 0, "Discarded warmup runs per candidate (overrides suite warmup)")
 	f.StringVar(&aggregate, "aggregate", "", "Value kept per metric across repeats: mean (default), median, p95")
 	f.StringVar(&order, "order", orderRank, "Result order in the report and JSON results: rank (default, best first) or suite (suite-file candidate order; --candidates flag order inline)")
+	f.StringVar(&evalsDir, "evals-dir", "", "Directory to write EVALUATIONS.md into (kind: skill-eval suites only; created if missing)")
 	f.BoolVar(&recordHost, "record-host", false, "Record the machine hostname in result metadata (default: omitted)")
 	f.StringArrayVar(&failOn, "fail-on", nil, "Regression gate, repeatable: metric<op>value (op < <= > >= == !=, fails when true) or metric:slack (worse than --baseline by more than slack); exit 4 BEN_REGRESSION")
 	f.StringVar(&baseline, "baseline", "", "Baseline run id for metric:slack --fail-on expressions")
@@ -265,6 +267,7 @@ func runBenchmark(
 	sel candidateSelection,
 	order string,
 	fo *failOnPlan,
+	evalsDir string,
 ) error {
 	if rf.repeat != nil && *rf.repeat < 1 {
 		return output.UsageError("--repeat must be >= 1")
@@ -317,6 +320,9 @@ func runBenchmark(
 		s = loaded
 	}
 
+	if evalsDir != "" && s.EffectiveKind() != spec.KindSkillEval {
+		return output.UsageError("--evals-dir applies to kind: skill-eval suites only")
+	}
 	if err := sel.apply(s); err != nil {
 		return err
 	}
@@ -509,6 +515,11 @@ func runBenchmark(
 
 	// 8. Report.
 	prog.Emit(ctx, progress.Event{Phase: "report", Item: r.RunID})
+	if evalsDir != "" {
+		if err := writeEvalArtifacts(evalsDir, s, r); err != nil {
+			return err
+		}
+	}
 	format := v.GetString("format")
 
 	// Check registry for binary reporter plugins before falling back to built-ins.

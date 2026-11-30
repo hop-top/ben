@@ -120,3 +120,26 @@ func TestSkillEvalRun_CandidateFilterSelectsCell(t *testing.T) {
 	require.Len(t, r.Candidates, 1)
 	assert.Equal(t, "echoer/control", r.Candidates[0].Name)
 }
+
+func TestSkillEvalRun_EvalsDirWritesReport(t *testing.T) {
+	_, dir := runSkillEval(t, echoSkillSuite, "--evals-dir", "out")
+	md, err := os.ReadFile(filepath.Join(dir, "out", "EVALUATIONS.md"))
+	require.NoError(t, err)
+	s := string(md)
+	assert.Contains(t, s, "## `echo` — v0.1.0")
+	assert.Contains(t, s, "**Trap:** model ignores the rules")
+	assert.Contains(t, s, "| echoer/skill | echoer/control |")
+	assert.Contains(t, s, "| 1.1 | response contains 'RULEBOOK-MARKER' | ✓ | ✗ missing |")
+	assert.Contains(t, s, "> do the thing")
+}
+
+func TestSkillEvalRun_EvalsDirRejectedForBenchmarkKind(t *testing.T) {
+	ben := buildBen(t)
+	suite := filepath.Join(t.TempDir(), "s.yaml")
+	require.NoError(t, os.WriteFile(suite, []byte(testSuiteYAML), 0o644))
+	cmd := exec.Command(ben, "run", "--suite", suite, "--evals-dir", t.TempDir())
+	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+t.TempDir())
+	out, err := cmd.CombinedOutput()
+	require.Error(t, err)
+	assert.Contains(t, string(out), "kind: skill-eval")
+}
