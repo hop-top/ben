@@ -81,6 +81,16 @@ type Candidate struct {
 	APIKeyEnv string `yaml:"api_key_env"` // --api-key-env (env var name)
 	// Plugin is a path to an eva plugin file (--plugin).
 	Plugin string `yaml:"plugin"`
+
+	// skill-prompt adapter. Inner names the model adapter that receives the
+	// prefixed prompt (default "llm"). SkillStates is the matrix axis
+	// (skill, control; default both): Load expands one candidate into one
+	// per state, named "<name>/<state>", and consumes the field. SkillState
+	// and SkillPrefix are set on those expanded candidates.
+	Inner       string   `yaml:"inner"`
+	SkillStates []string `yaml:"skill_states"`
+	SkillState  string   `yaml:"-"`
+	SkillPrefix string   `yaml:"-"`
 }
 
 // Scorer configures how candidates are ranked.
@@ -109,6 +119,9 @@ func Load(path string) (*Spec, error) {
 		return nil, fmt.Errorf("spec: parse %s: %w", path, err)
 	}
 	if err := s.resolveSkill(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("spec: %w", err)
+	}
+	if err := s.expandSkillPrompt(); err != nil {
 		return nil, fmt.Errorf("spec: %w", err)
 	}
 	if err := validate(&s); err != nil {
@@ -178,7 +191,7 @@ func (c Candidate) validateEnv() error {
 	if len(c.Env) == 0 && !c.ClearEnv {
 		return nil
 	}
-	if c.Adapter == "eva" || c.Adapter == "llm" {
+	if c.Adapter == "eva" || c.Adapter == "llm" || (c.Adapter == AdapterSkillPrompt && c.Inner != "cli" && !isPluginInner(c.Inner)) {
 		return fmt.Errorf("env/clear_env are not supported by the %s adapter", c.Adapter)
 	}
 	for k, v := range c.Env {

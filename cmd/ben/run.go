@@ -362,21 +362,9 @@ func runBenchmark(
 			Bytes: int64(i + 1),
 			Total: int64(len(s.Candidates)),
 		})
-		var adpt adapter.Adapter
-		switch c.Adapter {
-		case "cli", "":
-			adpt = cliAdapter
-		case "llm":
-			adpt = adapter.NewLLM()
-		case "eva":
-			adpt = adapter.NewEva()
-		default:
-			// Check plugin registry before erroring.
-			if pluginAdapter, ok := registry.LookupAdapter(c.Adapter); ok {
-				adpt = pluginAdapter
-			} else {
-				return fmt.Errorf("unknown adapter %q for candidate %q", c.Adapter, c.Name)
-			}
+		adpt, ok := resolveAdapter(c.Adapter, cliAdapter, registry)
+		if !ok {
+			return fmt.Errorf("unknown adapter %q for candidate %q", c.Adapter, c.Name)
 		}
 
 		oc := bench.Measure(ctx, adpt, c, s.Task.Input, metricsToCollect, bench.Options{
@@ -542,6 +530,28 @@ func runBenchmark(
 		return err
 	}
 	return fo.enforce(v, res)
+}
+
+// resolveAdapter maps a candidate's adapter name to its implementation:
+// built-ins first, then binary plugins from the registry. skill-prompt wraps
+// whichever of those the candidate names as its inner adapter.
+func resolveAdapter(name string, cli adapter.Adapter, reg *plugin.PluginRegistry) (adapter.Adapter, bool) {
+	switch name {
+	case "cli", "":
+		return cli, true
+	case "llm":
+		return adapter.NewLLM(), true
+	case "eva":
+		return adapter.NewEva(), true
+	case spec.AdapterSkillPrompt:
+		return adapter.NewSkillPrompt(func(inner string) (adapter.Adapter, bool) {
+			if inner == spec.AdapterSkillPrompt || inner == "eva" {
+				return nil, false
+			}
+			return resolveAdapter(inner, cli, reg)
+		}), true
+	}
+	return reg.LookupAdapter(name)
 }
 
 // runDryRun assembles a Plan describing what `ben run` would do without
