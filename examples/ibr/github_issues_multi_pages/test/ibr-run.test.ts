@@ -220,3 +220,25 @@ test("a hung ibr invocation is killed after timeoutMs", async () => {
     /timed out after 500ms/,
   );
 });
+
+test("maxMisses aborts before exceeding the LLM call cap", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  await assert.rejects(
+    runBenchmark({
+      runClass: "cold", repeat: 1, pages: 3, repo: "r", kind: "issues",
+      ibrBin: fakeIbr, fixturesDir, workDir: work, maxMisses: 2,
+      env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json") },
+    }),
+    /call cap/,
+  );
+});
+
+test("maxMisses at the exact total does not abort", async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "ibr-bench-test-"));
+  const r = await runBenchmark({
+    runClass: "cold", repeat: 1, pages: 3, repo: "r", kind: "issues",
+    ibrBin: fakeIbr, fixturesDir, workDir: work, maxMisses: 3,
+    env: { FAKE_IBR_ITEMS: path.join(fixturesDir, "expected-items.json") },
+  });
+  assert.equal(r.metrics.items_count, 9);
+});

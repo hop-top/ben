@@ -83,6 +83,8 @@ export interface BenchmarkInput {
   fixturesDir: string;
   /** scratch dir; ibr cache lives in <workDir>/cache */
   workDir: string;
+  /** abort before an ibr call once cumulative cache misses (about one LLM call each) reach this */
+  maxMisses?: number;
   /** per ibr invocation; a hung browser launch is killed (default 240000) */
   timeoutMs?: number;
   /** pass --value-attrs to ibr (opt-in; default off, as in ibr) */
@@ -194,6 +196,8 @@ export function normalizeItems(extracts: unknown): GithubIssueItem[] {
   return dedupeItems(items);
 }
 
+const spent = { misses: 0 };
+
 interface PassResult {
   items: GithubIssueItem[];
   stats: RunStats;
@@ -215,6 +219,9 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     const url = pathToFileURL(path.join(input.fixturesDir, `page-${page}.html`)).href;
     const statsPath = path.join(input.workDir, `${tag}-page-${page}.stats.json`);
     const outPath = path.join(input.workDir, `${tag}-page-${page}.extract.json`);
+    if (input.maxMisses !== undefined && spent.misses >= input.maxMisses) {
+      throw new Error(`LLM call cap reached (${spent.misses} cache misses, cap ${input.maxMisses})`);
+    }
     const args = ["--mode", "dom", "-q", ...(input.valueAttrs ? ["--value-attrs"] : []), "--stats-json", statsPath, "-o", outPath, buildPrompt(url)];
     try {
       await execFileAsync(input.ibrBin, args, {
@@ -237,6 +244,7 @@ async function runPass(input: BenchmarkInput, cacheDir: string, tag: string): Pr
     total.tokenUsage.total += stats.tokenUsage.total;
     total.cache.hits += stats.cache.hits;
     total.cache.misses += stats.cache.misses;
+    spent.misses += stats.cache.misses;
     total.cache.created += stats.cache.created;
     total.map_created += stats.map_created;
     total.map_reused += stats.map_reused;
@@ -286,6 +294,7 @@ export async function runBenchmark(input: BenchmarkInput): Promise<IbrBenchmarkR
     }
   }
 
+  spent.misses = 0;
   await fs.mkdir(input.workDir, { recursive: true });
   const cacheDir = path.join(input.workDir, "cache");
   await fs.rm(cacheDir, { recursive: true, force: true });
