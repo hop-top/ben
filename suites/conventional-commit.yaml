@@ -1,0 +1,38 @@
+# Skill-eval example: does injecting the conventional-commit skill change the
+# model's answers? Sweeps (model x skill-state): each candidate below expands
+# to <name>/skill and <name>/control. Assertions are scored by eva's
+# prose_assertion evaluator, so `eva` must be on PATH; judge-backed assertions
+# need eva's own judge configured. Calls real models: needs provider API keys
+# (see the llm adapter), so it is not run in CI.
+#
+#   ben run --suite suites/conventional-commit.yaml --evals-dir out/
+kind: skill-eval
+name: conventional-commit
+description: Skill uplift on conventional-commit traps, per model
+version: 1
+
+skill:
+  name: conventional-commit
+  version: v0.1.0
+  file: testdata/conventional-commit/SKILL.md
+
+# cc-skills evals.json, read unmodified.
+evals_file: testdata/conventional-commit/evals.json
+
+candidates:
+  - name: haiku
+    adapter: skill-prompt
+    model: claude-haiku-4-5-20251001
+  - name: gpt-mini
+    adapter: skill-prompt
+    model: gpt-4o-mini
+
+metrics:
+  - accuracy
+  - latency_ms
+
+scorer:
+  strategy: single:accuracy:desc
+
+registry:
+  push: false

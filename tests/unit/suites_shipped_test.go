@@ -36,3 +36,19 @@ func TestShippedSuites_LoadAndParse(t *testing.T) {
 		})
 	}
 }
+
+// TestShippedSuites_SkillEvalExample pins the shipped skill-eval example:
+// it loads offline (no network, no model), lowers its cc-skills evals file,
+// and expands to a (model x skill-state) matrix.
+func TestShippedSuites_SkillEvalExample(t *testing.T) {
+	s, err := spec.Load(filepath.Join("..", "..", "suites", "conventional-commit.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, spec.KindSkillEval, s.EffectiveKind())
+	assert.Len(t, s.Evals, 3)
+	assert.Contains(t, s.Skill.Content, "Conventional Commits")
+	var names []string
+	for _, c := range s.Candidates {
+		names = append(names, c.Name)
+	}
+	assert.Equal(t, []string{"haiku/skill", "haiku/control", "gpt-mini/skill", "gpt-mini/control"}, names)
+}

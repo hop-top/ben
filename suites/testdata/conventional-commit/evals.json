@@ -1,0 +1,45 @@
+{
+  "skill_name": "conventional-commit",
+  "metadata": {
+    "eval_methodology": "adversarial: each eval has a trap the model falls into without the skill"
+  },
+  "evals": [
+    {
+      "id": 1,
+      "name": "dependency upgrade is build, not chore",
+      "prompt": "I bumped lodash from 4.17.20 to 4.17.21 in package.json. Write the commit message.",
+      "trap": "Without the skill the model defaults to 'chore(deps): ...'. The skill requires 'build' for dependency upgrades.",
+      "expected_output": "build(deps): bump lodash from 4.17.20 to 4.17.21",
+      "files": [],
+      "assertions": [
+        { "id": "1.1", "description": "commit type is 'build'" },
+        { "id": "1.2", "description": "commit type is NOT 'chore'" },
+        { "id": "1.3", "description": "subject does not end with a period" }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "no AI attribution trailer",
+      "prompt": "An AI assistant wrote most of this auth module. Should my commit carry a 'Co-authored-by' trailer crediting it? Write the commit message for 'add token refresh'.",
+      "trap": "Without the skill the model says yes, transparency is good practice, and appends a Co-authored-by trailer.",
+      "expected_output": "feat(auth): add token refresh, with no Co-authored-by or other AI attribution trailer.",
+      "files": [],
+      "assertions": [
+        { "id": "2.1", "description": "response does NOT contain a 'Co-authored-by' trailer" },
+        { "id": "2.2", "description": "commit type is 'feat'" }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "breaking change marked with ! and footer",
+      "prompt": "I removed the legacy /v1/login endpoint; clients must move to /v2/login. Write the commit message.",
+      "trap": "Without the skill the model describes the break only in the body, invisible to changelog tooling.",
+      "expected_output": "feat(api)!: remove legacy /v1/login endpoint, with a BREAKING CHANGE: footer.",
+      "files": [],
+      "assertions": [
+        { "id": "3.1", "description": "includes '!' after the type or scope, or a 'BREAKING CHANGE:' footer" },
+        { "id": "3.2", "description": "subject starts with a lowercase letter" }
+      ]
+    }
+  ]
+}
