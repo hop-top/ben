@@ -125,65 +125,65 @@
   ],
   "metrics": {
     "items_count": 9,
-    "latency_ms": 110868,
+    "latency_ms": 73248,
     "schema_match_rate": 1,
-    "token_input": 31229,
-    "token_output": 5877,
-    "token_total": 37106,
+    "token_input": 10021,
+    "token_output": 1905,
+    "token_total": 11926,
     "map_created": 3,
-    "map_reused": 8,
-    "cache_hit_rate": 0.5333,
+    "map_reused": 12,
+    "cache_hit_rate": 0.8,
+    "plan_calls": 3,
+    "plan_tokens": 3628,
+    "plan_cache_hits": 12,
+    "llm_calls": 6,
     "runs": 5,
-    "token_total_per_run": 7421.2,
-    "token_total_per_item": 824.5777777777778
+    "token_total_per_run": 2385.2,
+    "token_total_per_item": 265.0222222222222
   },
   "runs": [
     {
       "index": 0,
       "measured": true,
-      "latency_ms": 28859,
+      "latency_ms": 31403,
       "items_count": 9,
-      "token_total": 11744,
-      "map_created": 1,
+      "token_total": 11926,
+      "map_created": 3,
       "map_reused": 0,
       "cache_hits": 0,
       "cache_misses": 3,
-      "map_skipped": {
-        "ref_missing": 2
-      }
+      "map_skipped": {}
     },
     {
       "index": 1,
       "measured": true,
-      "latency_ms": 24971,
+      "latency_ms": 10493,
       "items_count": 9,
-      "token_total": 9033,
+      "token_total": 0,
       "map_created": 0,
-      "map_reused": 1,
-      "cache_hits": 1,
-      "cache_misses": 2,
-      "map_skipped": {
-        "ref_missing": 2
-      }
+      "map_reused": 3,
+      "cache_hits": 3,
+      "cache_misses": 0,
+      "map_skipped": {}
     },
     {
       "index": 2,
       "measured": true,
-      "latency_ms": 24454,
+      "latency_ms": 9834,
       "items_count": 9,
-      "token_total": 9069,
-      "map_created": 2,
-      "map_reused": 1,
-      "cache_hits": 1,
-      "cache_misses": 2,
+      "token_total": 0,
+      "map_created": 0,
+      "map_reused": 3,
+      "cache_hits": 3,
+      "cache_misses": 0,
       "map_skipped": {}
     },
     {
       "index": 3,
       "measured": true,
-      "latency_ms": 15753,
+      "latency_ms": 10921,
       "items_count": 9,
-      "token_total": 3630,
+      "token_total": 0,
       "map_created": 0,
       "map_reused": 3,
       "cache_hits": 3,
@@ -193,9 +193,9 @@
     {
       "index": 4,
       "measured": true,
-      "latency_ms": 16831,
+      "latency_ms": 10597,
       "items_count": 9,
-      "token_total": 3630,
+      "token_total": 0,
       "map_created": 0,
       "map_reused": 3,
       "cache_hits": 3,
@@ -203,15 +203,14 @@
       "map_skipped": {}
     }
   ],
-  "map_skip_reasons": {
-    "ref_missing": 4
-  },
+  "map_skip_reasons": {},
   "config": {
-    "ibr_commit": "80ea421",
+    "ibr_commit": "02f52e2",
     "provider": "anthropic",
     "model": "claude-opus-5-5",
     "value_attrs": true,
-    "dom_mode": "dom"
+    "dom_mode": "dom",
+    "browser_launch_timeout_ms": 60000
   },
-  "generated_at": "2026-11-30T01:20:30.802Z"
+  "generated_at": "2026-11-30T02:41:19.633Z"
 }
