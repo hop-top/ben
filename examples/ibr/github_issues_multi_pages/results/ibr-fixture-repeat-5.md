@@ -3,24 +3,28 @@
 - Target: `octo-org/platform`
 - Mode: `fixtures`
 - Pages scraped: `3`
-- Generated at: `2026-11-30T01:20:30.802Z`
+- Generated at: `2026-11-30T02:41:19.633Z`
 
 ## Metrics
 
 | Metric | Value |
 |--------|-------|
 | items_count | 9 |
-| latency_ms | 110868 |
+| latency_ms | 73248 |
 | schema_match_rate | 1 |
-| token_input | 31229 |
-| token_output | 5877 |
-| token_total | 37106 |
+| token_input | 10021 |
+| token_output | 1905 |
+| token_total | 11926 |
 | map_created | 3 |
-| map_reused | 8 |
-| cache_hit_rate | 0.5333 |
+| map_reused | 12 |
+| cache_hit_rate | 0.8 |
+| plan_calls | 3 |
+| plan_tokens | 3628 |
+| plan_cache_hits | 12 |
+| llm_calls | 6 |
 | runs | 5 |
-| token_total_per_run | 7421.2 |
-| token_total_per_item | 824.5777777777778 |
+| token_total_per_run | 2385.2 |
+| token_total_per_item | 265.0222222222222 |
 
 ## Items
 
