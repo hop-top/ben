@@ -173,8 +173,8 @@ func TestUS_BEN_0103_QueryLastNRuns(t *testing.T) {
 		_ = stdout // null or [] — either is acceptable until validation is added
 	})
 
-	// --- AC6: --last with non-integer value exits 1. ---
-	t.Run("last_non_integer_exits_1", func(t *testing.T) {
+	// --- AC6: --last with non-integer value exits 2 (usage error). ---
+	t.Run("last_non_integer_exits_2", func(t *testing.T) {
 		_, stderr, err := runQuery(t, ben, dataDir,
 			"--suite", suiteName,
 			"--last", "abc",
@@ -183,7 +183,7 @@ func TestUS_BEN_0103_QueryLastNRuns(t *testing.T) {
 		require.Error(t, err)
 		var exitErr *exec.ExitError
 		require.ErrorAs(t, err, &exitErr)
-		assert.Equal(t, 1, exitErr.ExitCode(), "expected exit code 1 for non-integer --last")
+		assert.Equal(t, 2, exitErr.ExitCode(), "expected exit code 2 (usage) for non-integer --last")
 		// Story says: stderr contains "--last must be a positive integer".
 		// Actual: cobra emits a strconv parse error. Both are non-empty stderr.
 		// We assert stderr is non-empty (observable error) rather than exact message.

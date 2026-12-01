@@ -16,7 +16,7 @@ identify whether a recent change degraded latency or quality scores.
 3. Each result object contains `run_id`, `timestamp`, `winner`, `candidates` array.
 4. Each candidate in results contains `metrics` and `score`.
 5. Exit code 0 when ≥ 1 run exists; exit 0 with empty array when 0 runs exist.
-6. `--last` value must be a positive integer; non-integer value yields exit 1 + stderr error.
+6. `--last` value must be a positive integer; non-integer value yields exit 2 (usage error) + stderr error.
 
 ---
 
