@@ -62,6 +62,7 @@ Global flags:
 Exit codes:
 - `0` — successful run (even if all candidates fail — failures are in result)
 - `1` — ben error (bad config, missing adapter, etc.)
+- `2` — usage error (unknown flag, invalid flag value, wrong positional args, unknown subcommand)
 
 ---
 

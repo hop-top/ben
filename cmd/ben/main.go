@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -128,7 +129,12 @@ func main() {
 	// idempotent.
 	root.Cmd.InitDefaultCompletionCmd()
 	annotateUnannotatedLeaves(root.Cmd)
+	installUsageErrors(root.Cmd)
 
+	if err := unknownSubcommand(root.Cmd, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "ben:", err)
+		os.Exit(exitCode(err))
+	}
 	if err := root.Execute(context.Background()); err != nil {
 		os.Exit(exitCode(err))
 	}
