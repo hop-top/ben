@@ -214,3 +214,16 @@ func (s *Spec) loadEvalsFile(baseDir string) error {
 	}
 	return nil
 }
+
+// evalsBaseDir is the pack dir eval `files` resolve against: the directory
+// of evals_file, else the suite dir.
+func (s *Spec) evalsBaseDir(suiteDir string) string {
+	if s.EvalsFile == "" {
+		return suiteDir
+	}
+	p := s.EvalsFile
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(suiteDir, p)
+	}
+	return filepath.Dir(p)
+}

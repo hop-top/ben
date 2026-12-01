@@ -35,13 +35,16 @@ type Skill struct {
 // description of the expected output, and the assertions checked against the
 // model's response. Shape follows cc-skills' evals.json.
 type EvalCase struct {
-	ID             string      `yaml:"id"`
-	Name           string      `yaml:"name"`
-	Prompt         string      `yaml:"prompt"`
-	Trap           string      `yaml:"trap"`
-	ExpectedOutput string      `yaml:"expected_output"`
-	Files          []string    `yaml:"files"`
-	Assertions     []Assertion `yaml:"assertions"`
+	ID             string   `yaml:"id"`
+	Name           string   `yaml:"name"`
+	Prompt         string   `yaml:"prompt"`
+	Trap           string   `yaml:"trap"`
+	ExpectedOutput string   `yaml:"expected_output"`
+	Files          []string `yaml:"files"`
+	// Resolved holds Files read at load (not part of the YAML); see
+	// FullPrompt.
+	Resolved   []EvalFile  `yaml:"-"`
+	Assertions []Assertion `yaml:"assertions"`
 }
 
 // Assertion is one prose assertion about a response. In YAML it is either a
