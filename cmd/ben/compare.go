@@ -18,11 +18,36 @@ import (
 )
 
 // metricDiff holds a per-metric comparison between two runs for one candidate.
+// A nil RunA/RunB means the metric is absent on that side (not zero); Delta
+// is nil unless the metric is present on both sides.
 type metricDiff struct {
-	Metric string  `table:"Metric" json:"metric" yaml:"metric"`
-	RunA   float64 `table:"Run-A"  json:"run_a"  yaml:"run_a"`
-	RunB   float64 `table:"Run-B"  json:"run_b"  yaml:"run_b"`
-	Delta  float64 `table:"Delta"  json:"delta"  yaml:"delta"`
+	Metric string   `table:"Metric" json:"metric" yaml:"metric"`
+	RunA   *float64 `table:"Run-A"  json:"run_a"  yaml:"run_a"`
+	RunB   *float64 `table:"Run-B"  json:"run_b"  yaml:"run_b"`
+	Delta  *float64 `table:"Delta"  json:"delta"  yaml:"delta"`
+}
+
+// metricRow is the table rendering of a metricDiff: absent values show "-".
+type metricRow struct {
+	Metric string `table:"Metric"`
+	RunA   string `table:"Run-A"`
+	RunB   string `table:"Run-B"`
+	Delta  string `table:"Delta"`
+}
+
+func fmtCell(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.4g", *v)
+}
+
+func toMetricRows(ms []metricDiff) []metricRow {
+	rows := make([]metricRow, 0, len(ms))
+	for _, m := range ms {
+		rows = append(rows, metricRow{m.Metric, fmtCell(m.RunA), fmtCell(m.RunB), fmtCell(m.Delta)})
+	}
+	return rows
 }
 
 // candidateDiff compares one candidate across two runs.
@@ -73,6 +98,9 @@ deltas. Useful for spotting regressions between iterations.
 --baseline <run-a> names run-a explicitly: "compare --baseline X Y" is
 "compare X Y". Give exactly one positional (run-b) with it; two
 positionals alongside --baseline is a usage error.
+
+A metric present in one run only has a null run_a/run_b for the absent side
+and a null delta (table: "-"), never 0.
 
 Regression gate: with --fail-on-regression, run-a is treated as the
 baseline and run-b as the candidate. Each --threshold metric is checked
@@ -292,14 +320,20 @@ func buildDiff(a, b *run.Run) compareDiff {
 
 		mds := make([]metricDiff, 0, len(sorted))
 		for _, k := range sorted {
-			va := ca.Metrics[k]
-			vb := cb.Metrics[k]
-			mds = append(mds, metricDiff{
-				Metric: k,
-				RunA:   va,
-				RunB:   vb,
-				Delta:  vb - va,
-			})
+			md := metricDiff{Metric: k}
+			va, okA := ca.Metrics[k]
+			vb, okB := cb.Metrics[k]
+			if okA {
+				md.RunA = &va
+			}
+			if okB {
+				md.RunB = &vb
+			}
+			if okA && okB {
+				d := vb - va
+				md.Delta = &d
+			}
+			mds = append(mds, md)
 		}
 		diffs = append(diffs, candidateDiff{
 			Candidate: ca.Name,
@@ -339,7 +373,7 @@ func renderCompareTable(w *os.File, diff compareDiff) error {
 		}
 		_, _ = fmt.Fprintln(w)
 		if len(cd.Metrics) > 0 {
-			if err := output.Render(w, output.Table, cd.Metrics); err != nil {
+			if err := output.Render(w, output.Table, toMetricRows(cd.Metrics)); err != nil {
 				return err
 			}
 		}
