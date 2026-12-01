@@ -187,6 +187,24 @@ Per-candidate detail (responses, verdicts) is stored in the run's
   path, response or judge reason, so reruns with the same verdicts are
   byte-identical; commit it and review verdict changes in PRs.
 
+### Repeats
+
+With `repeat` > 1 each measured run (warmups excluded) is kept in the cell's
+`raw_output` (`runs`). An assertion's verdict across repeats is `pass` (passed
+in every scored run), `fail` (failed in every scored run), `flaky` (mixed) or
+`skip` (skipped in all); skips in some runs are only counted. A cell's accuracy
+is each run's accuracy (skips excluded; undefined runs dropped) combined with
+`--aggregate` (mean by default), the same value the `accuracy` metric has, so
+report, lock and metric agree. `assertions_flaky` is an extra plugin metric.
+
+- `EVALUATIONS.md`: matrix cells read `✓ 5/5`, `✗ 0/5`, `~ 3/5` (passed/scored);
+  a failing cell quotes the first failing run's response, headed
+  `output (failed k of n):`. Passed/failed/skipped and eval totals sum the runs.
+- `evals.lock.json`: per cell `repeat` (count) and per assertion `passed`,
+  `failed`, `skipped` counts beside `verdict`; `passed`/`total`/`skipped` sum
+  the runs. Both are omitted when repeat is 1, so such files are unchanged and
+  `lock_version` stays 1 (additive fields).
+
 Both files are deterministic: candidates follow suite order, and a partial run
 (`--candidate`) simply omits the missing columns.
 

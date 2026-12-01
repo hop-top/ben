@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"hop.top/ben/internal/adapter"
+	"hop.top/ben/internal/run"
 	"hop.top/ben/internal/spec"
 )
 
@@ -20,6 +22,9 @@ const (
 	VerdictFail = "fail"
 	VerdictSkip = "skip" // eva could not evaluate it; excluded from accuracy, reported separately
 	VerdictNA   = "na"   // judged not applicable; excluded from accuracy
+	// VerdictFlaky is an aggregate over repeats only: passed in some scored
+	// repeats and failed in others.
+	VerdictFlaky = "flaky"
 )
 
 // AssertionResult is the verdict on one assertion.
@@ -47,6 +52,10 @@ type Cell struct {
 	Model     string       `json:"model,omitempty"`
 	State     string       `json:"skill_state"`
 	Cases     []CaseResult `json:"cases"`
+	// Runs holds every measured repeat (warmups excluded) when there is more
+	// than one; Cases then mirrors the last of them. Omitted for a single
+	// measured run, so single-run output is unchanged.
+	Runs []Cell `json:"runs,omitempty"`
 }
 
 // Totals counts passed and scored (passed + failed) assertions. Skipped and
@@ -105,6 +114,118 @@ func (c *Cell) Accuracy() (acc float64, ok bool) {
 	return float64(p) / float64(t), true
 }
 
+// measured returns the cell's measured runs: Runs when repeated, else the
+// cell itself.
+func (c *Cell) measured() []*Cell {
+	if len(c.Runs) == 0 {
+		return []*Cell{c}
+	}
+	out := make([]*Cell, len(c.Runs))
+	for i := range c.Runs {
+		out[i] = &c.Runs[i]
+	}
+	return out
+}
+
+// Repeats is the number of measured runs behind the cell (1 when not
+// repeated).
+func (c *Cell) Repeats() int { return len(c.measured()) }
+
+// AggregateAccuracy is the cell accuracy across measured runs: each run's
+// accuracy as Accuracy defines it, aggregated with kind ("mean" default,
+// "median", "p95") exactly as ben aggregates the accuracy metric. Runs with
+// undefined accuracy are excluded; ok is false when none is defined.
+func (c *Cell) AggregateAccuracy(kind string) (acc float64, ok bool) {
+	var trials []map[string]float64
+	for _, m := range c.measured() {
+		if a, ok := m.Accuracy(); ok {
+			trials = append(trials, map[string]float64{"accuracy": a})
+		}
+	}
+	if len(trials) == 0 {
+		return 0, false
+	}
+	return run.ComputeStats(trials)["accuracy"].Pick(kind), true
+}
+
+// SumTotals sums Totals and Skipped over the measured runs.
+func (c *Cell) SumTotals() (passed, total, skipped int) {
+	for _, m := range c.measured() {
+		p, t := m.Totals()
+		passed += p
+		total += t
+		skipped += m.Skipped()
+	}
+	return
+}
+
+// Tally counts one assertion's verdicts across the measured runs.
+type Tally struct {
+	Pass, Fail, Skip, NA int
+	Runs                 int // measured runs that scored the case at all
+}
+
+// Verdict names the tally's verdict: pass in every scored run, fail in every
+// scored run, flaky when mixed, skip when only skipped, na when only
+// not-applicable, and missing when no run has it.
+func (t Tally) Verdict() string {
+	switch {
+	case t.Pass > 0 && t.Fail > 0:
+		return VerdictFlaky
+	case t.Pass > 0:
+		return VerdictPass
+	case t.Fail > 0:
+		return VerdictFail
+	case t.Skip > 0:
+		return VerdictSkip
+	case t.NA > 0:
+		return VerdictNA
+	}
+	return VerdictMissing
+}
+
+// Tally counts assertion assertID of eval evalID over the measured runs.
+func (c *Cell) Tally(evalID, assertID string) Tally {
+	var t Tally
+	for _, m := range c.measured() {
+		for _, cs := range m.Cases {
+			if cs.EvalID != evalID {
+				continue
+			}
+			for _, a := range cs.Assertions {
+				if a.ID != assertID {
+					continue
+				}
+				t.Runs++
+				switch a.Verdict {
+				case VerdictPass:
+					t.Pass++
+				case VerdictFail:
+					t.Fail++
+				case VerdictSkip:
+					t.Skip++
+				case VerdictNA:
+					t.NA++
+				}
+			}
+		}
+	}
+	return t
+}
+
+// Flaky counts assertions whose verdict is flaky across the measured runs.
+func (c *Cell) Flaky() int {
+	n := 0
+	for _, cs := range c.Cases {
+		for _, a := range cs.Assertions {
+			if c.Tally(cs.EvalID, a.ID).Verdict() == VerdictFlaky {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // DecodeCell parses a candidate's raw output back into a Cell.
 func DecodeCell(raw string) (*Cell, error) {
 	var c Cell
@@ -126,6 +247,21 @@ type Runner struct {
 	Spec  *spec.Spec
 	Model adapter.Adapter
 	Eval  ProseEvaluator
+
+	// Warmup and Repeat mirror the suite's settings: the first Warmup calls
+	// per candidate are discarded, the next Repeat are measured. The
+	// Runner keeps the measured cells so the last call's output carries all
+	// of them in Cell.Runs. Zero values mean a single measured run.
+	Warmup, Repeat int
+
+	mu    sync.Mutex
+	state map[string]*repeatState
+}
+
+// repeatState tracks one candidate's calls across warmup and measured runs.
+type repeatState struct {
+	calls int
+	runs  []Cell
 }
 
 // Run executes every eval case for candidate c (one cell) and returns a
@@ -139,9 +275,13 @@ func (r *Runner) Run(ctx context.Context, c spec.Candidate, input map[string]str
 	var model string
 
 	finish := func(err error) (*adapter.Result, error) {
+		final := r.record(c.Name, &cell, err == nil)
 		raw, _ := json.Marshal(cell)
 		elapsed := time.Since(start)
 		pm := map[string]float64{"assertions_skipped": float64(cell.Skipped())}
+		if final && len(cell.Runs) > 1 {
+			pm["assertions_flaky"] = float64(cell.Flaky())
+		}
 		meta := map[string]any{
 			"plugin_metrics": pm,
 			"input_tokens":   inTok,
@@ -215,6 +355,42 @@ func (r *Runner) Run(ctx context.Context, c spec.Candidate, input map[string]str
 		cell.Cases = append(cell.Cases, cs)
 	}
 	return finish(nil)
+}
+
+// record does the repeat bookkeeping for one finished call. Warmup calls are
+// dropped; measured ones accumulate and, once more than one exists, are
+// attached to cell.Runs. A call that failed on infra is not accumulated (its
+// cell is partial). It reports whether this was the last measured call.
+func (r *Runner) record(name string, cell *Cell, ok bool) (final bool) {
+	if r.Repeat <= 1 {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.state == nil {
+		r.state = map[string]*repeatState{}
+	}
+	st := r.state[name]
+	if st == nil {
+		st = &repeatState{}
+		r.state[name] = st
+	}
+	idx := st.calls
+	st.calls++
+	if idx < r.Warmup {
+		return false
+	}
+	if ok {
+		st.runs = append(st.runs, Cell{Candidate: cell.Candidate, Model: cell.Model, State: cell.State, Cases: cell.Cases})
+	}
+	if len(st.runs) > 1 {
+		cell.Runs = append([]Cell(nil), st.runs...)
+	}
+	if idx == r.Warmup+r.Repeat-1 {
+		delete(r.state, name)
+		return ok
+	}
+	return false
 }
 
 func verdictOf(v adapter.ProseVerdict) string {
