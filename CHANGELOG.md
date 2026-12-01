@@ -7,6 +7,73 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ---
 
+## [0.2.0-alpha.2](https://github.com/hop-top/ben/compare/ben/v0.2.0-alpha.1...ben/v0.2.0-alpha.2) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** process exits 2/3/4 instead of 1 for structured errors
+* **privacy:** metadata.host absent from results unless --record-host
+* **adapter:** eva adapter model maps to --model, not --target
+
+### Features
+
+* **adapter:** add skill-prompt adapter, (model x skill-state) matrix ([2ae9efd](https://github.com/hop-top/ben/commit/2ae9efd6360808c8eeb6c944eb5524cd65205f86))
+* **adapter:** ben-adapter-ibr wrapper ([f535d79](https://github.com/hop-top/ben/commit/f535d79f6970c14cb64bbfec2c7465d91772a3a3))
+* **adapter:** eva target/provider/base_url/api_key_env/plugin config ([4b71325](https://github.com/hop-top/ben/commit/4b71325cce2823376d725b4543bbe256397dbb10))
+* **adapter:** pass eva --plugin ([f77cd29](https://github.com/hop-top/ben/commit/f77cd296103cf7ae281362dde583cfa15fdc4afc))
+* **adapter:** warn on eva categories skipped unrequested ([c063353](https://github.com/hop-top/ben/commit/c063353365e55040aa32cde4417712e77374520a))
+* **bench:** ibr vs playwright suite + metric directions ([166682a](https://github.com/hop-top/ben/commit/166682acc4a912fcd6f1c84e5d3ecf94f59b09aa))
+* **compare:** gate on candidate intersection; warn on dropped ([453bde1](https://github.com/hop-top/ben/commit/453bde1cf388daa8b846cfdd1d5d101948c19f04))
+* **eva:** per-category accuracy metrics ([58afd30](https://github.com/hop-top/ben/commit/58afd3092ebe4fa27dd917d4eed65a35b66ce767))
+* **eva:** prose-assertion mode; run skill-eval cells ([a845a31](https://github.com/hop-top/ben/commit/a845a31f56250f1431fd33bb526ff11bf8d65a28))
+* **examples:** ibr github issues benchmark harness ([4e2d004](https://github.com/hop-top/ben/commit/4e2d0047b9467962fe6e651de574a61eee4e3eca))
+* **examples:** playwright github issues multi-page benchmark baseline ([a61b0ee](https://github.com/hop-top/ben/commit/a61b0ee232658e5406e102b4082a5159217bce04))
+* **ibr:** --max-misses call cap for harness runs ([0de7957](https://github.com/hop-top/ben/commit/0de79579f7a9f54a3424011cc4241390ff4df1df))
+* **ibr:** opt-in --value-attrs setting, run config metadata ([ad82345](https://github.com/hop-top/ben/commit/ad82345ba9b58f81fe232a75d65c641c5d215d80))
+* **ibr:** plan stats metrics, all-calls cap, launch timeout ([1c2474a](https://github.com/hop-top/ben/commit/1c2474adb10df2257423fdcc99ee5eb094c9e978))
+* **ibr:** report map_skipped reasons in result ([7a8510d](https://github.com/hop-top/ben/commit/7a8510d5a269ea44b4ecd4605a227b1ca58d5098))
+* **llm:** provider-agnostic streaming endpoints ([6df0a48](https://github.com/hop-top/ben/commit/6df0a48604dac71b1e9d379c74f8c192a35d6515))
+* **metrics:** cpu/memory metrics, direct exec, scorer direction ([39e4dad](https://github.com/hop-top/ben/commit/39e4dad72131703ed56cd333606089cab93b2507))
+* repetitions, regression gate, runnable shipped suites ([e1a0ae2](https://github.com/hop-top/ben/commit/e1a0ae2c2de5f4433edd5bf570758a68e91bb14a))
+* **report:** evals.lock.json canonical sibling output ([7a5b5fa](https://github.com/hop-top/ben/commit/7a5b5fa6ab84bdbd7417f5defda3f483675ae05a))
+* **report:** EVALUATIONS.md reporter for skill-eval runs ([f26b8b9](https://github.com/hop-top/ben/commit/f26b8b99d40eb0be7f3a3f1eacae1af952bdf95c))
+* **run:** --candidate subset filter for suites ([85a7d26](https://github.com/hop-top/ben/commit/85a7d262309bbdba3ac796229c87fec4cba837ea))
+* **run:** --fail-on regression gate; compare --baseline ([75f9bc8](https://github.com/hop-top/ben/commit/75f9bc8b7fbd04a5f32a4143b01c1ff81e5aa46b))
+* **run:** add --order rank|suite ([659542a](https://github.com/hop-top/ben/commit/659542a4f3a4042be79c73583935ff3a8ed93dd5))
+* **skilleval:** aggregate repeats in report and lock ([ea984f7](https://github.com/hop-top/ben/commit/ea984f776fe62dd07968436e0d7a879172908b10))
+* **skilleval:** exclude skipped assertions from accuracy ([bf4dab3](https://github.com/hop-top/ben/commit/bf4dab37ed48df0c47c389f798a096bca2f51995))
+* **skilleval:** inject eval files into prompt ([643188b](https://github.com/hop-top/ben/commit/643188b1a6435938b644b36822f34c598f56136b))
+* **spec:** add kind: skill-eval suite kind and validator ([ad1fc10](https://github.com/hop-top/ben/commit/ad1fc10ad25db3c673270e8584193dbcebb4e5ef))
+* **spec:** load cc-skills evals.json via evals_file ([923a36f](https://github.com/hop-top/ben/commit/923a36f74a0b0a780eadfa41acc40d6a39922978))
+* **spec:** per-candidate env and clear_env ([98e7069](https://github.com/hop-top/ben/commit/98e7069141de31a52dd25bca5d239fe009f65028))
+* **suites:** add conventional-commit skill-eval example ([e0d3372](https://github.com/hop-top/ben/commit/e0d3372a3c06ffeb26d341c46dccfda9d34845f1))
+* **suites:** use claude-haiku-5-5 in conventional-commit example ([396d14a](https://github.com/hop-top/ben/commit/396d14a8a9043ec256e342488d7361d26c27477b))
+
+
+### Bug Fixes
+
+* **adapter:** do not score eva runs stopped early ([399f983](https://github.com/hop-top/ben/commit/399f983d482666b7f178170dbead1d38e0f98a32))
+* **adapter:** explicit per-GOOS ru_maxrss units ([dde0c03](https://github.com/hop-top/ben/commit/dde0c037fdbdc6208d193d794b4a6b53dc9b4453))
+* **adapter:** measure child max_rss via re-exec shim on linux ([b5624ac](https://github.com/hop-top/ben/commit/b5624ac35822bb703c954fb3b5b26d5f8617f686))
+* **adapter:** read text blocks only from anthropic responses ([65a0d32](https://github.com/hop-top/ben/commit/65a0d32002b69627d1c198fb197324bb29b4375e))
+* **adapter:** trim only exe text in linux spawn shim ([b0949b9](https://github.com/hop-top/ben/commit/b0949b93816d872a83e9c404ca6d867694550af6))
+* **cli:** exit 2 on usage errors ([26ae431](https://github.com/hop-top/ben/commit/26ae431f5cb7d2c52ee938cbf5f304addb537de8))
+* **cli:** exit with error family code ([df2d232](https://github.com/hop-top/ben/commit/df2d232f989ff0a03fc4aba7123acf7fe0d841e0))
+* **cli:** keep command help free of work references ([91abdb0](https://github.com/hop-top/ben/commit/91abdb04a257fc8333a88e3e6c459bebaaba6341))
+* **cli:** reject extra positionals on no-arg leaves ([fed9259](https://github.com/hop-top/ben/commit/fed9259088ef6b71c09de9b6d59985189bfa6c7f))
+* **compare:** null run_a/run_b/delta for one-sided metric ([2c4e517](https://github.com/hop-top/ben/commit/2c4e517a162be0db81612ad6cc0c158324f66068))
+* **eva:** accuracy counts cases, not evaluator results ([7714f6c](https://github.com/hop-top/ben/commit/7714f6c212a1ee4b9c21b099d2d87278df562f09))
+* **ibr:** kill hung ibr invocations after timeout ([8dd8786](https://github.com/hop-top/ben/commit/8dd8786196ffd31280b45c6a4e9b15e7648abcd6))
+* **privacy:** omit hostname from result metadata by default ([f7718f1](https://github.com/hop-top/ben/commit/f7718f1df94fedc5c9818ef793b1755001c6454f))
+* **report:** render missing scored metric as - not 0 ([4e91e17](https://github.com/hop-top/ben/commit/4e91e17362632be01bef7057ba890f73fd0c4a2e))
+* **run:** always emit effective warmup and repeat ([2098ea4](https://github.com/hop-top/ben/commit/2098ea4da3f9b8f8b7c1587b4d5b74a58af29aca))
+* **run:** dry-run plan reflects repeat, warmup, aggregate ([1cd0fd0](https://github.com/hop-top/ben/commit/1cd0fd064ff238807fd6d62ffc5f2c9937fd88d5))
+* **scorer:** rank candidates missing a weighted metric last ([adac192](https://github.com/hop-top/ben/commit/adac192a5764c0820947db057c6844104c48d9df))
+* **skilleval:** count eva judge errors as skips ([5677954](https://github.com/hop-top/ben/commit/567795474fbf4136fbcba29fd87b5e56a51d33d2))
+* **spec:** hint on unquoted colon in yaml value ([5e0cf46](https://github.com/hop-top/ben/commit/5e0cf460c310d206beb157c0e7ba23247c5df5be))
+* **version:** single version source for --version and ben_version ([9633f8d](https://github.com/hop-top/ben/commit/9633f8d05dc76160d8a489c9e169a4a4ad5e9126))
+
 ## [0.2.0-alpha.1](https://github.com/hop-top/ben/compare/ben/v0.2.0-alpha.0...ben/v0.2.0-alpha.1) (2026-05-20)
 
 
