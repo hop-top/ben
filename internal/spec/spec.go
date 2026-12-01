@@ -159,6 +159,9 @@ func Load(path string) (*Spec, error) {
 	if err := s.loadEvalsFile(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("spec: %w", err)
 	}
+	if err := s.resolveEvalFiles(s.evalsBaseDir(filepath.Dir(path))); err != nil {
+		return nil, fmt.Errorf("spec: %w", err)
+	}
 	if err := s.expandSkillPrompt(); err != nil {
 		return nil, fmt.Errorf("spec: %w", err)
 	}

@@ -261,6 +261,14 @@ func (rp *Report) writeEval(b *strings.Builder, e spec.EvalCase) {
 		fmt.Fprintf(b, "**Expected:** %s\n\n", strings.TrimSpace(e.ExpectedOutput))
 	}
 
+	if len(e.Resolved) > 0 {
+		names := make([]string, len(e.Resolved))
+		for i, f := range e.Resolved {
+			names[i] = "`" + f.Path + "`"
+		}
+		fmt.Fprintf(b, "**Files:** %s\n\n", strings.Join(names, ", "))
+	}
+
 	head, sep := "| # | Assertion |", "| - | --------- |"
 	for _, c := range rp.Cells {
 		head += " " + esc(c.Candidate) + " |"

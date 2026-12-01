@@ -46,7 +46,15 @@ type LockSkill struct {
 type LockEval struct {
 	ID           string          `json:"id"`
 	PromptSHA256 string          `json:"prompt_sha256"`
+	Files        []LockFile      `json:"files,omitempty"`
 	Assertions   []LockAssertion `json:"assertions"`
+}
+
+// LockFile pins one fixture file of an eval by path and content hash. The
+// field is omitted for evals without files, so such locks are unchanged.
+type LockFile struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
 }
 
 // LockAssertion is an assertion id and text.
@@ -96,6 +104,9 @@ func (rp *Report) NewLock() *Lock {
 	sort.SliceStable(evals, func(i, j int) bool { return naturalLess(evals[i].ID, evals[j].ID) })
 	for _, e := range evals {
 		le := LockEval{ID: e.ID, PromptSHA256: sha(e.Prompt), Assertions: []LockAssertion{}}
+		for _, f := range e.Resolved {
+			le.Files = append(le.Files, LockFile{Path: f.Path, SHA256: f.SHA256})
+		}
 		as := append([]spec.Assertion(nil), e.Assertions...)
 		sort.SliceStable(as, func(i, j int) bool { return naturalLess(as[i].ID, as[j].ID) })
 		for _, a := range as {

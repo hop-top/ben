@@ -70,13 +70,41 @@ evals:
     prompt: "..."                # sent to the model
     trap: "..."                  # prose: what the model falls into without the skill
     expected_output: "..."       # prose: what a good answer looks like
-    files: []                    # carried through; not injected into the prompt
+    files: [fixtures/a.go]       # injected after the prompt (see Eval files)
     assertions:
       - "branch name starts with 'feat/'"        # bare string
       - {id: 1.2, text: "does NOT contain 'worktree'"}
 ```
 
 Assertion ids default to `<evalId>.<n>`. Ids must be unique within an eval.
+
+### Eval files
+
+`files` lists fixture text files an eval's prompt depends on. They are read at
+load and appended to the prompt, identically in the `skill` and `control`
+states (only the skill prefix differs between them), one block per file in
+listed order:
+
+````
+<prompt>
+
+File: fixtures/a.go
+```
+<content>
+```
+````
+
+The fence is longer than any backtick run inside the file. Paths are relative
+to the `evals.json` directory (to the suite file for inline `evals`). Load
+fails, naming the eval id and path, on: a missing file; an absolute path or one
+leaving that directory (`..`, or a symlink out); a directory; a binary file
+(NUL byte or invalid UTF-8); a file over 64 KiB; an eval's files over 256 KiB
+in total; the same path listed twice. The judge still sees only the bare
+prompt.
+
+With a `cli`/plugin inner adapter the files are part of
+`{{input.skill_prompt}}` (and `{{input.prompt}}`); `{{input.skill_prefix}}`
+stays the skill alone.
 
 ### cc-skills evals.json
 
@@ -144,14 +172,17 @@ Per-candidate detail (responses, verdicts) is stored in the run's
 
 - `EVALUATIONS.md`: summary row for the skill; per-model with/without/delta;
   a per-candidate table (accuracy, passed, failed, skipped); then per eval a `### Eval N` section with the `trap` and `expected_output`
-  prose above a matrix (rows = assertions, columns = candidates, i.e.
+  prose and, if the eval has files, a `**Files:**` line (names only) above a matrix (rows = assertions, columns = candidates, i.e.
   `(model, skill-state)`), an eval total row, and the model's response quoted
   (first 400 characters) for each failing candidate.
 - `evals.lock.json`: canonical, diffable record. `lock_version: 1`; the skill
   text and each prompt pinned by sha256; per candidate `accuracy`, `passed`,
   `total` (scored), `skipped` and a verdict per assertion (`accuracy` is null
   when nothing was scored); `content_hash` = sha256 of the document
-  without that field. Ids sort naturally (`2` before `10`), cells by
+  without that field. Per eval, `files` (omitted when none) pins each file's
+  `path` and `sha256` in listed order, so changing a fixture changes the lock
+  and `content_hash`; locks of file-less suites are byte-identical to before.
+  Ids sort naturally (`2` before `10`), cells by
   candidate name, floats round to 4 places. It holds no timestamp, run id,
   path, response or judge reason, so reruns with the same verdicts are
   byte-identical; commit it and review verdict changes in PRs.

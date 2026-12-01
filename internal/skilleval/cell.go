@@ -170,7 +170,7 @@ func (r *Runner) Run(ctx context.Context, c spec.Candidate, input map[string]str
 		for k, v := range input {
 			in[k] = v
 		}
-		in["prompt"] = e.Prompt
+		in["prompt"] = e.FullPrompt()
 		in["eval_id"] = e.ID
 
 		cs := CaseResult{EvalID: e.ID}
