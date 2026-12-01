@@ -75,7 +75,13 @@ func wrapArgs(c *cobra.Command) cobra.PositionalArgs {
 		}
 	}
 	if orig == nil {
-		return nil
+		// Runnable leaf with no declared validator takes no positionals;
+		// cobra would otherwise accept and silently ignore extras.
+		if c.Runnable() {
+			orig = cobra.NoArgs
+		} else {
+			return nil
+		}
 	}
 	return func(cmd *cobra.Command, args []string) error {
 		return usageErr(orig(cmd, args))

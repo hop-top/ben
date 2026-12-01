@@ -21,6 +21,10 @@ func TestUsageErrorsExit2(t *testing.T) {
 		{"missing positional", []string{"show"}},
 		{"extra positional", []string{"show", "a", "b"}},
 		{"custom Args validator", []string{"compare", "only-one"}},
+		{"extra positional leaf run", []string{"run", "extra"}},
+		{"extra positional leaf list", []string{"list", "extra"}},
+		{"extra positional nested leaf", []string{"suite", "list", "extra"}},
+		{"extra positional kit leaf", []string{"version", "extra"}},
 		{"unknown subcommand root", []string{"bogus"}},
 		{"unknown subcommand nested", []string{"suite", "bogus"}},
 	}
