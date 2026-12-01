@@ -379,7 +379,7 @@ func runBenchmark(
 		if s.EffectiveKind() == spec.KindSkillEval {
 			// One cell = every eval case through the model adapter, each
 			// response scored by eva's prose-assertion evaluator.
-			adpt = &skilleval.Runner{Spec: s, Model: adpt, Eval: adapter.NewEva()}
+			adpt = &skilleval.Runner{Spec: s, Model: adpt, Eval: adapter.NewEva(), Warmup: s.Warmup, Repeat: s.Repeat}
 		}
 
 		oc := bench.Measure(ctx, adpt, c, s.Task.Input, metricsToCollect, bench.Options{

@@ -2,6 +2,7 @@ package skilleval
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"hop.top/ben/internal/run"
@@ -24,6 +25,9 @@ type Report struct {
 	SkillText string
 	Evals     []spec.EvalCase
 	Cells     []*Cell
+	// Aggregate is the run's --aggregate (mean when empty); it combines the
+	// per-run accuracies of a repeated cell, as it does for the metric.
+	Aggregate string
 }
 
 // NewReport assembles a Report from the suite and a finished run. Cells follow
@@ -34,7 +38,7 @@ func NewReport(s *spec.Spec, r *run.Run) (*Report, error) {
 	if s.Skill == nil {
 		return nil, fmt.Errorf("skill-eval report: suite %q has no skill block", s.Name)
 	}
-	rep := &Report{Suite: s.Name, Skill: *s.Skill, Evals: s.Evals}
+	rep := &Report{Suite: s.Name, Skill: *s.Skill, Evals: s.Evals, Aggregate: r.Aggregate}
 	rep.SkillText = s.Skill.Content
 	rep.Skill.Content, rep.Skill.File = "", ""
 	byName := make(map[string]run.CandidateResult, len(r.Candidates))
@@ -92,7 +96,7 @@ func (rp *Report) models() []*modelRow {
 			idx[base] = row
 			rows = append(rows, row)
 		}
-		acc, ok := c.Accuracy()
+		acc, ok := c.AggregateAccuracy(rp.Aggregate)
 		if !ok {
 			row.undefined = true
 			continue
@@ -210,12 +214,12 @@ func (rp *Report) Markdown() []byte {
 	b.WriteString("\n")
 	b.WriteString("| Candidate | Accuracy | Passed | Failed | Skipped |\n| --------- | -------- | ------ | ------ | ------- |\n")
 	for _, c := range rp.Cells {
-		p, t := c.Totals()
+		p, t, sk := c.SumTotals()
 		acc := "n/a"
-		if a, ok := c.Accuracy(); ok {
+		if a, ok := c.AggregateAccuracy(rp.Aggregate); ok {
 			acc = pct(&a)
 		}
-		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d |\n", esc(c.Candidate), acc, p, t-p, c.Skipped())
+		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d |\n", esc(c.Candidate), acc, p, t-p, sk)
 	}
 	b.WriteString("\n")
 
@@ -290,16 +294,16 @@ func (rp *Report) writeEval(b *strings.Builder, e spec.EvalCase) {
 			b.WriteString(" – |")
 			continue
 		}
-		p, t := cs.Totals()
+		p, t, sk := caseSums(c, e.ID)
 		if t == 0 {
-			if n := cs.Skipped(); n > 0 {
+			if n := sk; n > 0 {
 				fmt.Fprintf(b, " **–** (%d skipped) |", n)
 			} else {
 				b.WriteString(" **–** |")
 			}
 			continue
 		}
-		if n := cs.Skipped(); n > 0 {
+		if n := sk; n > 0 {
 			fmt.Fprintf(b, " **%d/%d** (%d skipped) |", p, t, n)
 		} else {
 			fmt.Fprintf(b, " **%d/%d** |", p, t)
@@ -309,11 +313,53 @@ func (rp *Report) writeEval(b *strings.Builder, e spec.EvalCase) {
 
 	for _, c := range rp.Cells {
 		cs := rp.caseOf(c, e.ID)
-		if cs == nil || !failed(cs) {
+		if cs == nil {
+			continue
+		}
+		if c.Repeats() > 1 {
+			// First failing repeat stands for the rest.
+			var first *CaseResult
+			k, n := 0, 0
+			for _, m := range c.measured() {
+				for i := range m.Cases {
+					if m.Cases[i].EvalID != e.ID {
+						continue
+					}
+					n++
+					if failed(&m.Cases[i]) {
+						k++
+						if first == nil {
+							first = &m.Cases[i]
+						}
+					}
+				}
+			}
+			if first != nil {
+				fmt.Fprintf(b, "**%s** output (failed %d of %d):\n\n%s\n\n", esc(c.Candidate), k, n, quoteBlock(first.Response))
+			}
+			continue
+		}
+		if !failed(cs) {
 			continue
 		}
 		fmt.Fprintf(b, "**%s** output:\n\n%s\n\n", esc(c.Candidate), quoteBlock(cs.Response))
 	}
+}
+
+// caseSums sums one eval's passed, scored and skipped counts over the cell's
+// measured runs.
+func caseSums(c *Cell, evalID string) (passed, total, skipped int) {
+	for _, m := range c.measured() {
+		for _, cs := range m.Cases {
+			if cs.EvalID == evalID {
+				p, t := cs.Totals()
+				passed += p
+				total += t
+				skipped += cs.Skipped()
+			}
+		}
+	}
+	return
 }
 
 func failed(cs *CaseResult) bool {
@@ -325,10 +371,52 @@ func failed(cs *CaseResult) bool {
 	return cs.Error != ""
 }
 
+// repeatMark renders an assertion across repeats: verdict plus pass rate over
+// the scored runs, then the first failing run's reason.
+func repeatMark(c *Cell, evalID, assertID string) string {
+	t := c.Tally(evalID, assertID)
+	scored := t.Pass + t.Fail
+	reason := func(verdicts ...string) string {
+		for _, m := range c.measured() {
+			for _, cs := range m.Cases {
+				if cs.EvalID != evalID {
+					continue
+				}
+				for _, a := range cs.Assertions {
+					if a.ID == assertID && a.Reason != "" && slices.Contains(verdicts, a.Verdict) {
+						return " " + esc(a.Reason)
+					}
+				}
+			}
+		}
+		return ""
+	}
+	note := ""
+	if t.Skip > 0 && scored > 0 {
+		note = fmt.Sprintf(" (%d skipped)", t.Skip)
+	}
+	switch t.Verdict() {
+	case VerdictPass:
+		return fmt.Sprintf("✓ %d/%d%s", t.Pass, scored, note)
+	case VerdictFail:
+		return fmt.Sprintf("✗ %d/%d%s%s", t.Pass, scored, note, reason(VerdictFail))
+	case VerdictFlaky:
+		return fmt.Sprintf("~ %d/%d%s%s", t.Pass, scored, note, reason(VerdictFail))
+	case VerdictSkip:
+		return "⊘ skip:" + reason(VerdictSkip)
+	case VerdictNA:
+		return "n/a"
+	}
+	return "–"
+}
+
 func (rp *Report) cellMark(c *Cell, evalID, assertID string) string {
 	cs := rp.caseOf(c, evalID)
 	if cs == nil {
 		return "–"
+	}
+	if c.Repeats() > 1 {
+		return repeatMark(c, evalID, assertID)
 	}
 	for _, a := range cs.Assertions {
 		if a.ID != assertID {

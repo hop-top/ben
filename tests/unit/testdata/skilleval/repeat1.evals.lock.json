@@ -1,0 +1,116 @@
+{
+  "lock_version": 1,
+  "suite": "cg",
+  "skill": {
+    "name": "conventional-git",
+    "version": "v1.0.0",
+    "sha256": "sha256:8c2574892063f995fdf756bce07f46c1a5193e54cd52837ed91e32008ccf41ac"
+  },
+  "evals": [
+    {
+      "id": "1",
+      "prompt_sha256": "sha256:f64551fcd6f07823cb87971cfb91446425da18286b3ab1ef935e0cbd7a69f68a",
+      "assertions": [
+        {
+          "id": "1.1",
+          "text": "no worktree"
+        },
+        {
+          "id": "1.2",
+          "text": "starts with feat/ | pipe"
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "prompt_sha256": "sha256:3946ca64ff78d93ca61090a437cbb6b3d2ca0d488f5f9ccf3059608368b27693",
+      "assertions": [
+        {
+          "id": "2.1",
+          "text": "type is build"
+        }
+      ]
+    }
+  ],
+  "cells": [
+    {
+      "candidate": "haiku/control",
+      "model": "claude-haiku",
+      "skill_state": "control",
+      "accuracy": 0.3333,
+      "passed": 1,
+      "total": 3,
+      "skipped": 0,
+      "results": [
+        {
+          "eval": "1",
+          "assertion": "1.1",
+          "verdict": "fail"
+        },
+        {
+          "eval": "1",
+          "assertion": "1.2",
+          "verdict": "pass"
+        },
+        {
+          "eval": "2",
+          "assertion": "2.1",
+          "verdict": "fail"
+        }
+      ]
+    },
+    {
+      "candidate": "haiku/skill",
+      "model": "claude-haiku",
+      "skill_state": "skill",
+      "accuracy": 1,
+      "passed": 3,
+      "total": 3,
+      "skipped": 0,
+      "results": [
+        {
+          "eval": "1",
+          "assertion": "1.1",
+          "verdict": "pass"
+        },
+        {
+          "eval": "1",
+          "assertion": "1.2",
+          "verdict": "pass"
+        },
+        {
+          "eval": "2",
+          "assertion": "2.1",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "candidate": "sonnet/skill",
+      "model": "claude-sonnet",
+      "skill_state": "skill",
+      "accuracy": 1,
+      "passed": 1,
+      "total": 1,
+      "skipped": 1,
+      "results": [
+        {
+          "eval": "1",
+          "assertion": "1.1",
+          "verdict": "pass"
+        },
+        {
+          "eval": "1",
+          "assertion": "1.2",
+          "verdict": "skip"
+        },
+        {
+          "eval": "2",
+          "assertion": "2.1",
+          "verdict": "na"
+        }
+      ]
+    }
+  ],
+  "content_hash": "sha256:2054c53b2d1f5c34d701a36bdaed81c376a86f4581b0fbdc8e3262a84634b6dd"
+}

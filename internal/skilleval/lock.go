@@ -65,14 +65,18 @@ type LockAssertion struct {
 
 // LockCell is one (model, skill-state) candidate's outcome.
 type LockCell struct {
-	Candidate  string       `json:"candidate"`
-	Model      string       `json:"model,omitempty"`
-	SkillState string       `json:"skill_state"`
-	Accuracy   *float64     `json:"accuracy"` // null when nothing was scored
-	Passed     int          `json:"passed"`
-	Total      int          `json:"total"` // scored: passed + failed
-	Skipped    int          `json:"skipped"`
-	Results    []LockResult `json:"results"`
+	Candidate  string   `json:"candidate"`
+	Model      string   `json:"model,omitempty"`
+	SkillState string   `json:"skill_state"`
+	Accuracy   *float64 `json:"accuracy"` // null when nothing was scored
+	Passed     int      `json:"passed"`
+	Total      int      `json:"total"` // scored: passed + failed
+	Skipped    int      `json:"skipped"`
+	// Repeat is the measured-run count; omitted for a single run. When set,
+	// accuracy is the --aggregate of the per-run accuracies, and passed,
+	// total and skipped sum the runs.
+	Repeat  int          `json:"repeat,omitempty"`
+	Results []LockResult `json:"results"`
 }
 
 // LockResult is one assertion's verdict in one cell.
@@ -80,6 +84,11 @@ type LockResult struct {
 	Eval      string `json:"eval"`
 	Assertion string `json:"assertion"`
 	Verdict   string `json:"verdict"`
+	// Per-run counts, set only when the cell has repeat > 1. Verdict is then
+	// pass, fail, flaky or skip across the measured runs.
+	Passed  *int `json:"passed,omitempty"`
+	Failed  *int `json:"failed,omitempty"`
+	Skipped *int `json:"skipped,omitempty"`
 }
 
 // VerdictMissing marks an assertion with no result in a cell (a filtered or
@@ -118,18 +127,31 @@ func (rp *Report) NewLock() *Lock {
 	cells := append([]*Cell(nil), rp.Cells...)
 	sort.SliceStable(cells, func(i, j int) bool { return cells[i].Candidate < cells[j].Candidate })
 	for _, c := range cells {
-		p, t := c.Totals()
+		p, t, sk := c.SumTotals()
 		lc := LockCell{
 			Candidate: c.Candidate, Model: c.Model, SkillState: c.State,
-			Passed: p, Total: t, Skipped: c.Skipped(), Results: []LockResult{},
+			Passed: p, Total: t, Skipped: sk, Results: []LockResult{},
 		}
-		if acc, ok := c.Accuracy(); ok {
+		repeated := c.Repeats() > 1
+		if repeated {
+			lc.Repeat = c.Repeats()
+		}
+		if acc, ok := c.AggregateAccuracy(rp.Aggregate); ok {
 			r := round4(acc)
 			lc.Accuracy = &r
 		}
 		for _, e := range l.Evals {
 			cs := rp.caseOf(c, e.ID)
 			for _, a := range e.Assertions {
+				if repeated {
+					tl := c.Tally(e.ID, a.ID)
+					lr := LockResult{Eval: e.ID, Assertion: a.ID, Verdict: tl.Verdict()}
+					if lr.Verdict != VerdictMissing {
+						lr.Passed, lr.Failed, lr.Skipped = &tl.Pass, &tl.Fail, &tl.Skip
+					}
+					lc.Results = append(lc.Results, lr)
+					continue
+				}
 				v := VerdictMissing
 				if cs != nil {
 					for _, r := range cs.Assertions {
