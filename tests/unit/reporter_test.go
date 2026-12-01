@@ -124,3 +124,23 @@ func TestUnknownFormat_Error(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "xml")
 }
+
+func TestTableReporter_MissingMetricRendersDash(t *testing.T) {
+	r := &run.Run{
+		Scorer: run.ScorerConfig{Strategy: "weighted"},
+		Candidates: []run.CandidateResult{
+			{Name: "full", Metrics: map[string]float64{"quality": 0.9, "latency_ms": 10}, Score: floatPtr(1), Rank: intPtr(1)},
+			{
+				Name: "gap", Metrics: map[string]float64{"latency_ms": 5},
+				Score: floatPtr(0), Rank: intPtr(2), MissingMetrics: []string{"quality"},
+			},
+		},
+	}
+	rep, err := reporter.New("table")
+	require.NoError(t, err)
+	var buf bytes.Buffer
+	require.NoError(t, rep.Report(&buf, r))
+	out := buf.String()
+	assert.NotContains(t, out, "0.0000", "missing must not render as zero score")
+	assert.Contains(t, out, "quality=-")
+}
