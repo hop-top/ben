@@ -266,6 +266,10 @@ ben compare --baseline <run-id-a> <run-id-b>   # same as positional run-a
 
 Shows per-candidate, per-metric delta (B − A) and winner in each run.
 
+A metric present in one run only: `run_a`/`run_b` is `null` on the absent
+side and `delta` is `null` (JSON/YAML); table shows `-`. Never 0. Gate still
+fails a threshold metric missing on either side.
+
 Only candidates present in both runs are compared and gated (e.g. a full run
 vs. one made with `--candidate`). Dropped candidates warn on stderr
 (`--quiet` suppresses) and appear as `dropped_candidates` (`only_in_a`,
