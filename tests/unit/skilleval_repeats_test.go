@@ -264,3 +264,18 @@ func TestSkillEvalRepeats_LockDeterministic(t *testing.T) {
 	assert.Equal(t, mds[0], mds[1])
 	assert.False(t, strings.Contains(locks[0], "aa bb"), "no responses in lock")
 }
+
+// assertions_flaky is only on the final trial; it must still survive
+// bench.Measure's aggregation (dropPartialMetrics runs only for stopped runs).
+func TestSkillEvalRepeats_FlakyMetricSurvivesMeasure(t *testing.T) {
+	// 1.1 passes in 2 of 3, 1.2 in 1 of 3: two flaky assertions.
+	for _, agg := range []string{"", "median", "p95"} {
+		oc, _ := measured(t, []string{"aa bb", "aa", ""}, 0, 3, agg)
+		assert.Nil(t, oc.Stop)
+		got, ok := oc.Metrics["assertions_flaky"]
+		require.True(t, ok, "assertions_flaky dropped from aggregate, agg=%q", agg)
+		assert.EqualValues(t, 2, got, agg)
+		assert.Equal(t, 1, oc.Stats["assertions_flaky"].N, "final trial only")
+		assert.Contains(t, oc.Metrics, "assertions_skipped")
+	}
+}
