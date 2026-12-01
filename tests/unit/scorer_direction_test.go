@@ -207,5 +207,18 @@ func TestSingle_MissingUnchanged(t *testing.T) {
 	assert.Equal(t, "hi", out[0].Name)
 	assert.Equal(t, "lo", out[1].Name)
 	assert.Equal(t, "none", out[2].Name)
-	assert.Empty(t, out[2].MissingMetrics)
+	assert.Equal(t, []string{"quality_score"}, out[2].MissingMetrics)
+	assert.Empty(t, out[0].MissingMetrics)
+}
+
+func TestSingle_MissingMetricReported(t *testing.T) {
+	s, err := scorer.Parse("single:max_rss_kb", nil)
+	require.NoError(t, err)
+	out := s.Score([]scorer.CandidateResult{
+		{Name: "gap", Metrics: map[string]float64{"latency_ms": 1}},
+		{Name: "ok", Metrics: map[string]float64{"max_rss_kb": 100}},
+	})
+	assert.Equal(t, "ok", out[0].Name)
+	assert.Empty(t, out[0].MissingMetrics)
+	assert.Equal(t, []string{"max_rss_kb"}, out[1].MissingMetrics)
 }

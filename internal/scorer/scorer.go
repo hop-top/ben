@@ -23,9 +23,9 @@ type ScoredResult struct {
 	CandidateResult
 	Score float64
 	Rank  int
-	// MissingMetrics lists weighted metrics the candidate did not report
-	// (sorted). Non-empty under "weighted" means the candidate is incomplete:
-	// it ranks after all complete ones with Score 0.
+	// MissingMetrics lists scored metrics the candidate did not report
+	// (sorted). Non-empty means the candidate is incomplete: it ranks after
+	// all complete ones and its Score is a placeholder 0, not a real score.
 	MissingMetrics []string
 }
 
@@ -118,6 +118,9 @@ func (s *singleScorer) Score(candidates []CandidateResult) []ScoredResult {
 	out := make([]ScoredResult, len(candidates))
 	for i, c := range candidates {
 		out[i] = ScoredResult{CandidateResult: c, Score: c.Metrics[s.metric]}
+		if _, ok := c.Metrics[s.metric]; !ok {
+			out[i].MissingMetrics = []string{s.metric}
+		}
 	}
 	// Stable sort best first. A candidate that did not
 	// report the metric (e.g. max_rss_kb unavailable) ranks after all that did.

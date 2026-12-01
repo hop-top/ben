@@ -461,10 +461,13 @@ func runBenchmark(
 			MissingMetrics: sr.MissingMetrics,
 		}
 		if s.Scorer.Strategy != "raw" {
-			score := sr.Score
 			rank := sr.Rank
-			cr.Score = &score
 			cr.Rank = &rank
+			// Missing metric => no score (null), not a 0 placeholder.
+			if len(sr.MissingMetrics) == 0 {
+				score := sr.Score
+				cr.Score = &score
+			}
 		}
 		if sr.Err != nil {
 			cr.Error = sr.Err.Error()

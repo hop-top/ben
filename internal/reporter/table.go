@@ -74,6 +74,12 @@ func toTableRow(c run.CandidateResult) tableRow {
 		}
 		parts = append(parts, fmt.Sprintf("%s=%.4g", k, c.Metrics[k]))
 	}
+	// A weighted metric the candidate did not report is absent, not zero.
+	for _, k := range c.MissingMetrics {
+		if _, ok := c.Metrics[k]; !ok {
+			parts = append(parts, k+"=-")
+		}
+	}
 	if n > 1 {
 		parts = append(parts, fmt.Sprintf("n=%d", n))
 	}
@@ -82,7 +88,8 @@ func toTableRow(c run.CandidateResult) tableRow {
 	if c.Rank != nil {
 		rank = *c.Rank
 	}
-	if c.Score != nil {
+	// An incomplete candidate has no meaningful score (placeholder 0).
+	if c.Score != nil && len(c.MissingMetrics) == 0 {
 		score = fmt.Sprintf("%.4f", *c.Score)
 	}
 	errCell := c.Error
