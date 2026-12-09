@@ -117,3 +117,68 @@ func TestRegistryPush_NoConfig_ExitsUsage(t *testing.T) {
 	require.ErrorAs(t, err, &exitErr)
 	assert.Equal(t, 2, exitErr.ExitCode(), "missing registry.url is a USAGE error")
 }
+
+func TestRegistryPush_FormatJSON_ResultDocument(t *testing.T) {
+	ben := buildBen(t)
+	dataDir := t.TempDir()
+	runID := runCapturingID(t, ben, dataDir)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"remote-push-002"}`))
+	}))
+	defer srv.Close()
+	cfgPath := writeConfig(t, t.TempDir(), srv.URL)
+
+	cmd := exec.Command(ben, "registry", "push", runID, "--config", cfgPath, "--format", "json")
+	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dataDir)
+	out, err := cmd.Output()
+	require.NoError(t, err)
+
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(out, &doc), "stdout must be one JSON document: %s", out)
+	assert.Equal(t, runID, doc["run_id"])
+	assert.Equal(t, "remote-push-002", doc["remote_id"])
+	assert.Equal(t, srv.URL, doc["registry_url"])
+}
+
+func TestRegistryPull_FormatJSON_ResultDocument(t *testing.T) {
+	ben := buildBen(t)
+	dataDir := t.TempDir()
+
+	fakeRun := &run.Run{
+		RunID:        ulid.Make().String(),
+		Suite:        "pull-json-suite",
+		SuiteVersion: 1,
+		Timestamp:    time.Now().UTC().Truncate(time.Second),
+		Scorer:       run.ScorerConfig{Strategy: "raw"},
+		Candidates: []run.CandidateResult{
+			{Name: "cand-a", Metrics: map[string]float64{"latency_ms": 100}},
+		},
+		Metadata: run.Metadata{Host: "remote-host", BenVersion: "0.1.0"},
+	}
+	payload, err := json.Marshal(struct {
+		Runs []*run.Run `json:"runs"`
+	}{Runs: []*run.Run{fakeRun}})
+	require.NoError(t, err)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(payload)
+	}))
+	defer srv.Close()
+	cfgPath := writeConfig(t, t.TempDir(), srv.URL)
+
+	cmd := exec.Command(ben, "registry", "pull", "--suite", "pull-json-suite",
+		"--config", cfgPath, "--format", "json")
+	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dataDir)
+	out, err := cmd.Output()
+	require.NoError(t, err)
+
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(out, &doc), "stdout must be one JSON document: %s", out)
+	assert.Equal(t, "pull-json-suite", doc["suite"])
+	assert.EqualValues(t, 1, doc["count"])
+	assert.Equal(t, []any{fakeRun.RunID}, doc["run_ids"])
+}

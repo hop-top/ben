@@ -300,6 +300,8 @@ Requires `registry.url` in config.
 ben registry push <run-id>           # push local run to remote
 ben registry pull                    # pull all runs from remote
 ben registry pull --suite gsm8k      # filter by suite
+ben registry push <run-id> --format json   # {run_id, remote_id, registry_url}
+ben registry pull --format json            # {suite, registry_url, count, run_ids}
 ```
 
 ---

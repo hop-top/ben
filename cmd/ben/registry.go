@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -49,7 +48,7 @@ distinct remote-ids by design.`,
 			if cli.IsDryRun(cmd) {
 				return registryPushDryRun(cmd, v, args[0])
 			}
-			return registryPush(cmd.Context(), v, args[0])
+			return registryPush(cmd, v, args[0])
 		},
 	}
 }
@@ -67,14 +66,41 @@ func registryPullCmd(v *viper.Viper) *cobra.Command {
 			if cli.IsDryRun(cmd) {
 				return registryPullDryRun(cmd, v, suite)
 			}
-			return registryPull(cmd.Context(), v, suite)
+			return registryPull(cmd, v, suite)
 		},
 	}
 	cmd.Flags().StringVar(&suite, "suite", "", "Filter pulled runs by suite name")
 	return cmd
 }
 
-func registryPush(ctx context.Context, v *viper.Viper, runID string) error {
+// registryPushResult is the result document of a real `registry push`.
+type registryPushResult struct {
+	RunID       string `json:"run_id" yaml:"run_id"`
+	RemoteID    string `json:"remote_id" yaml:"remote_id"`
+	RegistryURL string `json:"registry_url" yaml:"registry_url"`
+}
+
+// registryPullResult is the result document of a real `registry pull`.
+type registryPullResult struct {
+	Suite       string   `json:"suite" yaml:"suite"`
+	RegistryURL string   `json:"registry_url" yaml:"registry_url"`
+	Count       int      `json:"count" yaml:"count"`
+	RunIDs      []string `json:"run_ids" yaml:"run_ids"`
+}
+
+// renderRegistryResult writes the result document under json/yaml and a
+// one-line summary under the table (default) format.
+func renderRegistryResult(cmd *cobra.Command, v *viper.Viper, doc any, line string) error {
+	format := v.GetString("format")
+	if format == "" || format == output.Table {
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), line)
+		return err
+	}
+	return output.Render(cmd.OutOrStdout(), format, doc)
+}
+
+func registryPush(cmd *cobra.Command, v *viper.Viper, runID string) error {
+	ctx := cmd.Context()
 	registryURL := v.GetString("registry.url")
 	if registryURL == "" {
 		return output.UsageError("registry.url not configured; set it in ben.yaml under registry.url")
@@ -113,10 +139,13 @@ func registryPush(ctx context.Context, v *viper.Viper, runID string) error {
 	}
 
 	slog.Info("registry push complete", "run_id", runID, "remote_id", remoteID)
-	return nil
+	return renderRegistryResult(cmd, v,
+		registryPushResult{RunID: runID, RemoteID: remoteID, RegistryURL: registryURL},
+		fmt.Sprintf("pushed %s -> %s", runID, remoteID))
 }
 
-func registryPull(ctx context.Context, v *viper.Viper, suite string) error {
+func registryPull(cmd *cobra.Command, v *viper.Viper, suite string) error {
+	ctx := cmd.Context()
 	registryURL := v.GetString("registry.url")
 	if registryURL == "" {
 		return output.UsageError("registry.url not configured; set it in ben.yaml under registry.url")
@@ -142,6 +171,7 @@ func registryPull(ctx context.Context, v *viper.Viper, suite string) error {
 		return fmt.Errorf("pull: %w", err)
 	}
 
+	ids := make([]string, 0, len(runs))
 	for _, r := range runs {
 		if err := store.Save(ctx, r); err != nil {
 			return fmt.Errorf("save pulled run %q: %w", r.RunID, err)
@@ -149,10 +179,13 @@ func registryPull(ctx context.Context, v *viper.Viper, suite string) error {
 		if err := store.IndexRun(ctx, r); err != nil {
 			return fmt.Errorf("index pulled run %q: %w", r.RunID, err)
 		}
+		ids = append(ids, r.RunID)
 	}
 
 	slog.Info("registry pull complete", "suite", suite, "count", len(runs))
-	return nil
+	return renderRegistryResult(cmd, v,
+		registryPullResult{Suite: suite, RegistryURL: registryURL, Count: len(runs), RunIDs: ids},
+		fmt.Sprintf("pulled %d runs", len(runs)))
 }
 
 // registryPushDryRun emits a Plan describing what `registry push <id>`
