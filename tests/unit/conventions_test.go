@@ -9,6 +9,7 @@ package unit_test
 
 import (
 	"encoding/json"
+	"hop.top/kit/go/ai/toolspec"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -101,8 +102,8 @@ func TestConventions_SchemaVersion_Bumped(t *testing.T) {
 
 	var v map[string]any
 	require.NoError(t, json.Unmarshal(out, &v))
-	assert.Equal(t, "1.7", v["schema_version"],
-		"schema_version must be bumped when surface changes (kit/console/cli §13.2)")
+	assert.Equal(t, toolspec.LatestSchemaVersion, v["schema_version"],
+		"schema_version must match the kit toolspec contract (kit/console/cli §13.2)")
 	_, hasCommands := v["commands"]
 	assert.False(t, hasCommands, "--version response should omit commands array")
 }
