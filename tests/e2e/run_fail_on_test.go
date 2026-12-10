@@ -204,10 +204,11 @@ func TestCompare_BaselineConflictsWithTwoPositionals(t *testing.T) {
 	ben, dir := buildBen(t), t.TempDir()
 	r := runBen(t, ben, dir, "compare", "--baseline", "a", "b", "c", "--format", "json")
 	assert.NotEqual(t, 0, r.code)
-	assert.Contains(t, r.all(), "Usage")
-	assert.Contains(t, r.all(), "--baseline")
+	assert.Contains(t, r.all(), `"code": "USAGE"`)
+	assert.Contains(t, r.all(), "--baseline takes the place of")
 
 	one := runBen(t, ben, dir, "compare", "only", "--format", "json")
 	assert.NotEqual(t, 0, one.code)
-	assert.Contains(t, one.all(), "Usage")
+	assert.Contains(t, one.all(), `"code": "USAGE"`)
+	assert.Contains(t, one.all(), "--baseline")
 }
