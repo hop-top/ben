@@ -167,8 +167,8 @@ func TestUS_BEN_0104_FormatJSONInCI(t *testing.T) {
 
 		var exitErr *exec.ExitError
 		require.ErrorAs(t, err, &exitErr)
-		assert.Equal(t, 1, exitErr.ExitCode(),
-			"expected exit code 1 for bad --format")
+		assert.Equal(t, 2, exitErr.ExitCode(),
+			"expected usage exit code 2 for bad --format")
 
 		assert.NotEmpty(t, stderr.Bytes(),
 			"stderr must be non-empty for bad --format error")
