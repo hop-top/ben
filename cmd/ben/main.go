@@ -25,35 +25,6 @@ const (
 	groupResults  = "results"
 	groupCatalog  = "catalog"
 	groupRegistry = "registry"
-
-	// schemaVersion is the ben CLI capability schema version exposed by
-	// `ben spec --version`. Bumped per kit/console/cli §13.2: MAJOR for
-	// removals/renames, MINOR for additive changes. Distinct from the
-	// binary version in cli.Config.Version.
-	//
-	// 1.0 → 1.1: additive — `ben run` emits per-phase progress events on
-	// stderr; `ben list`/`show` carry an `_meta` provenance envelope under
-	// --format json|yaml; root honours §8.6 delegation policy (cli.WithPolicy).
-	//
-	// 1.1 → 1.2: additive — `ben run --record-host` flag; metadata.host
-	// is omitted from results unless set.
-	//
-	// 1.2 → 1.3: additive — `ben run --candidate` flag; metadata
-	// .candidates_filter is present only on partial suite runs.
-	//
-	// 1.3 → 1.4: additive — `ben compare --strict-candidates` flag;
-	// compare output gains filters_differ / dropped_candidates (omitted
-	// when empty); BEN_NO_COMMON_CANDIDATES error code.
-	//
-	// 1.4 → 1.5: additive — `ben run --order rank|suite` flag; results
-	// default to rank order as before.
-	//
-	// 1.5 → 1.6: additive — `ben run --fail-on/--baseline/--direction`
-	// regression gate (exit 4 BEN_REGRESSION); `ben compare --baseline`.
-	//
-	// 1.6 → 1.7: additive — `ben run --evals-dir <dir>` flag (kind:
-	// skill-eval suites); writes EVALUATIONS.md and evals.lock.json.
-	schemaVersion = "1.7"
 )
 
 // commandGroups maps a top-level command name to its kit group ID.
@@ -121,7 +92,7 @@ func main() {
 	)
 
 	registerHints(root)
-	speccli.RegisterSpecCommand(root, schemaVersion)
+	speccli.RegisterSpecCommand(root)
 	applyCommandGroups(root.Cmd)
 	// Eagerly install cobra's `completion` subcommand so we can stamp
 	// kit annotations on its auto-generated leaves before kit's
@@ -135,6 +106,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "ben:", err)
 		os.Exit(exitCode(err))
 	}
+	registerPluginFormats()
 	if err := root.Execute(context.Background()); err != nil {
 		os.Exit(exitCode(err))
 	}
