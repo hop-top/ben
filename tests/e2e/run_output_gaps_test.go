@@ -178,5 +178,6 @@ func TestRun_DryRunReflectsRepeatWarmup(t *testing.T) {
 func TestRun_DryRunRejectsBadRepeat(t *testing.T) {
 	out, se, err := runFilter(t, "--suite", "@suite", "--dry-run", "--quiet", "--repeat", "0")
 	require.Error(t, err)
-	assert.Contains(t, out+se, "--repeat must be >= 1")
+	// Error envelope is JSON; "<" / ">" are escaped as \u003c / \u003e.
+	assert.Regexp(t, `--repeat must be (>|\\u003e)= 1`, out+se)
 }
