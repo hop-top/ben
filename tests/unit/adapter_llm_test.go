@@ -195,3 +195,18 @@ func TestLLM_EmptyPromptIsAnError(t *testing.T) {
 	}
 	assert.False(t, called)
 }
+
+// The skill prefix does not hide a missing prompt: both arms fail alike.
+func TestSkillPrompt_LLMInnerEmptyPromptIsAnError(t *testing.T) {
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer srv.Close()
+
+	a := adapter.NewSkillPrompt(func(string) (adapter.Adapter, bool) { return adapter.NewLLM(), true })
+	for _, prefix := range []string{"", "be terse"} {
+		c := spec.Candidate{Name: "m", SkillPrefix: prefix, Endpoint: &spec.Endpoint{Provider: "openai", BaseURL: srv.URL + "/v1"}}
+		_, err := a.Run(context.Background(), c, nil)
+		require.ErrorContains(t, err, "empty prompt")
+	}
+	assert.False(t, called)
+}

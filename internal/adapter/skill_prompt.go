@@ -3,6 +3,7 @@ package adapter
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"hop.top/ben/internal/spec"
 )
@@ -47,6 +48,10 @@ func (a *SkillPrompt) Run(ctx context.Context, c spec.Candidate, input map[strin
 	body := input["prompt"]
 	if c.Cmd != "" && innerName == "llm" {
 		body = spec.Template(c.Cmd, input)
+	}
+	if innerName == "llm" && strings.TrimSpace(body) == "" {
+		err := fmt.Errorf("skill-prompt: candidate %q: empty prompt (set task.prompt, task.input.prompt or cmd)", c.Name)
+		return &Result{ExitCode: 1, Err: err}, err
 	}
 	full := body
 	if c.SkillPrefix != "" {
