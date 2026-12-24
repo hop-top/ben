@@ -51,12 +51,12 @@ type Task struct {
 }
 
 // Inputs returns the values candidates see as {{input.<key>}}: Input plus
-// Prompt under the key "prompt", unless Input sets that key itself. The
-// result is a copy.
+// Prompt (its own placeholders expanded) under the key "prompt", unless
+// Input sets that key itself. The result is a copy.
 func (t Task) Inputs() map[string]string {
 	in := make(map[string]string, len(t.Input)+1)
 	if t.Prompt != "" {
-		in["prompt"] = t.Prompt
+		in["prompt"] = Template(t.Prompt, t.Input)
 	}
 	for k, v := range t.Input {
 		in[k] = v
@@ -317,10 +317,12 @@ func (c Candidate) ChildEnv(parent []string, input map[string]string) []string {
 
 // Template expands {{input.KEY}} placeholders in tmpl using the provided input map.
 func Template(tmpl string, input map[string]string) string {
+	pairs := make([]string, 0, 2*len(input))
 	for k, v := range input {
-		tmpl = strings.ReplaceAll(tmpl, "{{input."+k+"}}", v)
+		pairs = append(pairs, "{{input."+k+"}}", v)
 	}
-	return tmpl
+	// One pass: a placeholder inside a value stays literal.
+	return strings.NewReplacer(pairs...).Replace(tmpl)
 }
 
 // FromFlags holds values supplied via inline CLI flags (--task, --candidates, etc.).

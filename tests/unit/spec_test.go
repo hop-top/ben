@@ -132,3 +132,14 @@ func TestTask_Inputs(t *testing.T) {
 	assert.Equal(t, "mine", spec.Task{Prompt: "p", Input: map[string]string{"prompt": "mine"}}.Inputs()["prompt"])
 	assert.NotContains(t, spec.Task{}.Inputs(), "prompt")
 }
+
+// Placeholders in the prompt are expanded once; placeholders inside values
+// stay literal, so the result does not depend on map order.
+func TestTemplate_SinglePass(t *testing.T) {
+	task := spec.Task{Prompt: "find handlers in {{input.repo}}", Input: map[string]string{"repo": "./src"}}
+	assert.Equal(t, "find handlers in ./src", task.Inputs()["prompt"])
+
+	for range 50 {
+		assert.Equal(t, "{{input.b}} 2", spec.Template("{{input.a}} {{input.b}}", map[string]string{"a": "{{input.b}}", "b": "2"}))
+	}
+}
