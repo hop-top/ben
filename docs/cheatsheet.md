@@ -123,7 +123,7 @@ version: 1
 task:
   prompt: "describe the task"
   input:
-    key: value                        # {{input.key}} in candidate cmd
+    key: value                        # {{input.key}} in candidate cmd; task.prompt is {{input.prompt}}
 
 candidates:
   - name: tool-a
