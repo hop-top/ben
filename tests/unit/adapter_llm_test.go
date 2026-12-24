@@ -178,3 +178,20 @@ func TestLLM_AnthropicSkipsNonTextBlocks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "feat/oauth-login done", r.Output)
 }
+
+// An empty prompt is refused before any request: a model answers it with small
+// talk, which would be timed and scored as if it were the task.
+func TestLLM_EmptyPromptIsAnError(t *testing.T) {
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer srv.Close()
+
+	c := spec.Candidate{Name: "m", Endpoint: &spec.Endpoint{Provider: "openai", BaseURL: srv.URL + "/v1"}}
+	for _, input := range []map[string]string{nil, {"prompt": " \n"}} {
+		r, err := adapter.NewLLM().Run(context.Background(), c, input)
+		require.ErrorContains(t, err, "empty prompt")
+		require.NotNil(t, r)
+		assert.Equal(t, 1, r.ExitCode)
+	}
+	assert.False(t, called)
+}
