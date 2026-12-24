@@ -123,13 +123,13 @@ version: 1
 task:
   prompt: "describe the task"
   input:
-    key: value                        # {{input.key}} in candidate cmd; task.prompt is {{input.prompt}}
+    key: value                        # {{input.key}} in candidate cmd or args; task.prompt is {{input.prompt}}
 
 candidates:
   - name: tool-a
     adapter: cli
     cmd: "tool-a --flag {{input.key}}"
-  - name: tool-b-direct               # no shell: cmd is the program
+  - name: tool-b-direct               # no shell: cmd is the program; use for free text ({{input.prompt}})
     adapter: cli
     cmd: tool-b
     args: ["--flag", "{{input.key}}"]
