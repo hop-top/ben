@@ -50,6 +50,20 @@ type Task struct {
 	Input  map[string]string `yaml:"input"`
 }
 
+// Inputs returns the values candidates see as {{input.<key>}}: Input plus
+// Prompt under the key "prompt", unless Input sets that key itself. The
+// result is a copy.
+func (t Task) Inputs() map[string]string {
+	in := make(map[string]string, len(t.Input)+1)
+	if t.Prompt != "" {
+		in["prompt"] = t.Prompt
+	}
+	for k, v := range t.Input {
+		in[k] = v
+	}
+	return in
+}
+
 // Candidate is one approach being benchmarked.
 type Candidate struct {
 	Name    string `yaml:"name"`

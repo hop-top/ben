@@ -382,7 +382,7 @@ func runBenchmark(
 			adpt = &skilleval.Runner{Spec: s, Model: adpt, Eval: adapter.NewEva(), Warmup: s.Warmup, Repeat: s.Repeat}
 		}
 
-		oc := bench.Measure(ctx, adpt, c, s.Task.Input, metricsToCollect, bench.Options{
+		oc := bench.Measure(ctx, adpt, c, s.Task.Inputs(), metricsToCollect, bench.Options{
 			Repeat: s.Repeat, Warmup: s.Warmup, Aggregate: s.Aggregate,
 		})
 		cr := scorer.CandidateResult{

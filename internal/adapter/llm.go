@@ -172,6 +172,9 @@ func (a *LLMAdapter) Run(ctx context.Context, c spec.Candidate, input map[string
 		// No cmd override — use task prompt from input map directly.
 		prompt = input["prompt"]
 	}
+	if strings.TrimSpace(prompt) == "" {
+		return fail(fmt.Errorf("llm: candidate %q: empty prompt (set task.prompt, task.input.prompt or cmd)", c.Name), t.model, nil)
+	}
 
 	timeout := defaultTimeout
 	if c.Timeout != "" {

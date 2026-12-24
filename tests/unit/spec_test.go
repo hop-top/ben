@@ -122,3 +122,13 @@ func TestFromFlags_ToSpec_NoCandidates(t *testing.T) {
 	_, err := f.ToSpec()
 	assert.Error(t, err)
 }
+
+func TestTask_Inputs(t *testing.T) {
+	in := map[string]string{"repo": "/src"}
+	task := spec.Task{Prompt: "p", Input: in}
+	assert.Equal(t, map[string]string{"repo": "/src", "prompt": "p"}, task.Inputs())
+	assert.NotContains(t, in, "prompt", "the suite's own map is not modified")
+
+	assert.Equal(t, "mine", spec.Task{Prompt: "p", Input: map[string]string{"prompt": "mine"}}.Inputs()["prompt"])
+	assert.NotContains(t, spec.Task{}.Inputs(), "prompt")
+}
