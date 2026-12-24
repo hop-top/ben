@@ -268,7 +268,8 @@ task:
 candidates:
   - name: xray
     adapter: cli
-    cmd: "xray explore --search {{input.prompt}} --path {{input.repo}}"
+    cmd: xray                         # args: no shell, safe for free text
+    args: ["explore", "--search", "{{input.prompt}}", "--path", "{{input.repo}}"]
   - name: grep
     adapter: cli
     cmd: "grep -r 'func.*Handler' {{input.repo}}"
@@ -287,7 +288,9 @@ scorer:
 Candidates run through `sh -c` by default. To skip the shell (no quoting, no
 shell overhead in `cpu_ms` / `max_rss_kb`), set `args`; `cmd` is then the
 program and each arg is passed verbatim (no word splitting, globbing or
-expansion; `{{input.*}}` is still substituted):
+expansion; `{{input.*}}` is still substituted). Use it for
+`{{input.prompt}}`, which is `task.prompt`: in the shell form, quotes, `;` and
+`$(...)` in the prompt are shell syntax:
 
 ```yaml
 candidates:
