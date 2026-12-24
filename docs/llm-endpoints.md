@@ -27,6 +27,8 @@ A model with another name and no `endpoint` is an error.
 
 Rules:
 
+- Prompt: `cmd` when set (may use `{{input.<key>}}`), else `task.input.prompt`,
+  else `task.prompt`. An empty prompt fails the candidate; nothing is sent.
 - `provider` is explicit and wins over any model-name prefix.
 - URL: `openai` posts to `{base_url}/chat/completions` (base_url normally
   ends in `/v1`). `anthropic` posts to `{base_url}/v1/messages`, or
